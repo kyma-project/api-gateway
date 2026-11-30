@@ -21,9 +21,8 @@ const (
 	tlsKeyDataKey = "tls.key"
 
 	// nonGardenerCertMaxAge is the validity of the self-signed fallback certificate generated for
-	// non-Gardener (e.g. k3d) clusters. It is long-lived on purpose: the certificate is generated
-	// once and kept, and there is no issuer to rotate it.
-	nonGardenerCertMaxAge = 10 * 365 * 24 * time.Hour
+	// non-Gardener (e.g. k3d) clusters.
+	nonGardenerCertMaxAge = 1 * 365 * 24 * time.Hour
 
 	// nonGardenerCertRenewBefore is how long before expiry an existing fallback certificate is
 	// considered stale and gets regenerated.
@@ -38,8 +37,6 @@ func reconcileNonGardenerCertificateSecret(ctx context.Context, k8sClient client
 		return deleteSecret(ctx, k8sClient, kymaGatewayCertSecretName, certificateDefaultNamespace)
 	}
 
-	// The fallback certificate is self-signed and generated once, then kept: regenerating it on every
-	// reconcile would churn the TLS secret and trigger needless Istio gateway reloads.
 	var existing v1.Secret
 	err := k8sClient.Get(ctx, client.ObjectKey{Name: kymaGatewayCertSecretName, Namespace: certificateDefaultNamespace}, &existing)
 	switch {
