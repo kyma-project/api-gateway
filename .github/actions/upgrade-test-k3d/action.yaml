@@ -26,6 +26,11 @@ runs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
       with:
         go-version-file: "go.mod"
+    - name: Install k3d
+      shell: bash
+      env:
+        K3D_CONFIGURATION: ${{ inputs.k3d_configuration }}
+      run: "${{ github.workspace }}/hack/ci/k3d/install-k3d.sh"
     - name: Provision cluster
       shell: bash
       env:
