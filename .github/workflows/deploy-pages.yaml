@@ -30,9 +30,11 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Clone Kyma project
-        shell: bash
-        run: |-
-          git clone https://github.com/kyma-project/kyma
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: kyma-project/kyma
+          ref: main
+          path: kyma
       - name: Copy external content (documentation of modules)
         shell: bash
         run: |-
@@ -49,7 +51,8 @@ jobs:
       - name: Install dependencies
         run: |-
           cd kyma
-          npm install
+          # npm ci installs exactly the versions pinned in the kyma repo's package-lock.json
+          npm ci
       - name: Build with VitePress
         shell: bash
         run: |-

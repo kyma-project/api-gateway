@@ -97,6 +97,12 @@ test-migration-zero-downtime-%: generate
 test-upgrade: generate generate-upgrade-test-manifest
 	go test -timeout 1h ./tests/integration -v -race -run TestUpgrade .
 
+# KNOWN GAP: the istio manifests below are pulled from the mutable
+# /releases/latest/ redirect and applied without SHA256 verification. A static
+# checksum is not possible against a "latest" URL. This is an accepted gap
+# because the source (github.com/kyma-project/istio) is a repository we control.
+# To close it, pin a specific istio release version and verify the downloaded
+# manifests against pinned checksums before applying.
 .PHONY: install-istio
 install-istio:
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager.yaml
@@ -105,6 +111,8 @@ install-istio:
 
 .PHONY: install-istio-experimental
 install-istio-experimental:
+	# KNOWN GAP: unverified /releases/latest/ manifests; accepted because the
+	# source (github.com/kyma-project/istio) is a repository we control. See install-istio.
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager-experimental.yaml
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-default-cr.yaml
 	kubectl wait -n kyma-system istios/default --for=jsonpath='{.status.state}'=Ready --timeout=300s
@@ -120,6 +128,8 @@ create-provisioning-info:
 
 .PHONY: install-istio-manager
 install-istio-manager:
+	# KNOWN GAP: unverified /releases/latest/ manifest; accepted because the
+	# source (github.com/kyma-project/istio) is a repository we control. See install-istio.
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager.yaml
 
 ##@ Build
@@ -206,7 +216,8 @@ GOTESTSUM ?= $(LOCALBIN)/gotestsum
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.7.1
 CONTROLLER_TOOLS_VERSION ?= v0.19.0
-ENVTEST_VERSION ?= latest
+ENVTEST_VERSION ?= v0.25.3
+GOTESTSUM_VERSION ?= v1.13.0
 #ENVTEST_K8S_VERSION is the version of Kubernetes to use for setting up ENVTEST binaries (i.e. 1.31)
 ENVTEST_K8S_VERSION ?= $(shell go list -m -f "{{ .Version }}" k8s.io/api | awk -F'[v.]' '{printf "1.%d", $$3}')
 
@@ -226,7 +237,7 @@ $(CONTROLLER_GEN): $(LOCALBIN)
 
 .PHONY: gotestsum
 gotestsum:
-	$(call go-install-tool,$(GOTESTSUM),gotest.tools/gotestsum,latest)
+	$(call go-install-tool,$(GOTESTSUM),gotest.tools/gotestsum,$(GOTESTSUM_VERSION))
 
 .PHONY: setup-envtest
 setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
@@ -273,8 +284,20 @@ perf-test:
 	cd performance_tests && ./test.sh
 
 ########## Docs generation ###########
+CRD_REF_DOCS_VERSION ?= 0.3.0
+# SHA256 checksums of the crd-ref-docs release archives, keyed by ${OS_TYPE}_${OS_ARCH} (uname / uname -m).
+# From https://github.com/elastic/crd-ref-docs/releases/download/v$(CRD_REF_DOCS_VERSION)/checksums.txt
+# Update these when bumping CRD_REF_DOCS_VERSION.
+CRD_REF_DOCS_SHA256_Linux_x86_64  = 1ea5cfc51cacd52bff3a3b50d65b33ce4bf61352f0e9766237f689acd6d195aa
+CRD_REF_DOCS_SHA256_Linux_arm64   = b5944fdb924925c905ae71863cf1c8b1a855e55346c7faed5aa5c022c382f9a2
+CRD_REF_DOCS_SHA256_Darwin_x86_64 = 60a61b9b75147d8b4625b6c52bc7f67556b953f390a95c1bfd594fa711058ae9
+CRD_REF_DOCS_SHA256_Darwin_arm64  = 96da8c26d9b503819a5ebbcd24a17bd7ca80364a75107f69c81cab46f1f16392
+
 bin/crd-ref-docs:
-	wget "https://github.com/elastic/crd-ref-docs/releases/download/v0.2.0/crd-ref-docs_0.2.0_${OS_TYPE}_${OS_ARCH}.tar.gz" -O bin/crd-ref-docs.tar.gz 
+	$(eval CRD_REF_DOCS_SHA256 := $(CRD_REF_DOCS_SHA256_$(OS_TYPE)_$(OS_ARCH)))
+	$(if $(CRD_REF_DOCS_SHA256),,$(error No crd-ref-docs SHA256 checksum pinned for $(OS_TYPE)_$(OS_ARCH)))
+	wget "https://github.com/elastic/crd-ref-docs/releases/download/v$(CRD_REF_DOCS_VERSION)/crd-ref-docs_$(CRD_REF_DOCS_VERSION)_$(OS_TYPE)_$(OS_ARCH).tar.gz" -O bin/crd-ref-docs.tar.gz
+	echo "$(CRD_REF_DOCS_SHA256)  bin/crd-ref-docs.tar.gz" | shasum -a 256 --check --quiet
 	mkdir -p bin/crd-ref-docs-x
 	tar -xzf bin/crd-ref-docs.tar.gz -C bin/crd-ref-docs-x
 	rm bin/crd-ref-docs.tar.gz
