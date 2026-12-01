@@ -75,19 +75,13 @@ jobs:
 
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
 
-      - name: Cherry-pick onto target branch
+      - name: Apply cherry-pick (no commit)
         id: cherry
         env:
-          REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.issue.number }}
           TARGET: ${{ steps.parse.outputs.target }}
           SHA: ${{ steps.validate.outputs.sha }}
-          USERNAME: ${{ vars.ACTIONS_BOT_NAME }}
-          EMAIL: ${{ vars.ACTIONS_BOT_EMAIL }}
         run: |
-          git config user.name "${USERNAME:-github-actions[bot]}"
-          git config user.email "${EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
-
           branch="backport-${PR_NUMBER}-${TARGET}"
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
 
@@ -96,10 +90,6 @@ jobs:
 
           git fetch origin "${SHA}"
 
-          # A PR merged with a merge commit has two parents; cherry-pick needs
-          # -m 1 to follow the mainline (first parent). A squash/rebase merge is
-          # a single-parent commit, where -m is rejected. Pick the flag from the
-          # actual parent count so both merge strategies work.
           parents=$(git rev-list --parents -n 1 "${SHA}" | wc -w)
           if [[ "${parents}" -gt 2 ]]; then
             mainline=(-m 1)
@@ -107,22 +97,80 @@ jobs:
             mainline=()
           fi
 
-          # -x appends "(cherry picked from commit <sha>)" to the message so the
-          # back-port commit records its origin on the release branch.
-          if ! git cherry-pick -x "${mainline[@]}" "${SHA}"; then
+          if ! git cherry-pick --no-commit "${mainline[@]}" "${SHA}"; then
             git cherry-pick --abort || true
             {
               echo "Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:"
               echo '```'
               echo "git checkout ${TARGET}"
               echo "git checkout -b backport-${PR_NUMBER}-${TARGET}"
-              echo "git cherry-pick -x ${mainline[*]} ${SHA}"
+              echo "git cherry-pick ${mainline[*]} ${SHA}"
               echo '```'
             } > backport-error.txt
             exit 1
           fi
 
-      - name: Push branch and open pull request
+      - name: Create verified commit via GitHub API
+        id: api_commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          BRANCH: ${{ steps.cherry.outputs.branch }}
+        run: |
+          # Push the branch first so the ref exists; the working-tree diff is
+          # already staged by cherry-pick --no-commit, but we need an existing
+          # ref to update via the API.
+          git push --force origin "${BRANCH}"
+
+          # Collect every file that was staged by cherry-pick --no-commit.
+          mapfile -t changed_files < <(git diff --cached --name-only HEAD)
+
+          # Get the current HEAD commit SHA and its tree SHA on the branch.
+          head_sha=$(gh api "repos/${REPO}/git/ref/heads/${BRANCH}" --jq '.object.sha')
+          base_tree=$(gh api "repos/${REPO}/git/commits/${head_sha}" --jq '.tree.sha')
+
+          # Build the blobs array: upload each changed file and collect its SHA.
+          blobs="[]"
+          for file in "${changed_files[@]}"; do
+            if [[ -f "${file}" ]]; then
+              content=$(base64 -w0 < "${file}")
+              blob_sha=$(gh api "repos/${REPO}/git/blobs" \
+                -f content="${content}" \
+                -f encoding="base64" \
+                --jq '.sha')
+              mode="100644"
+              [[ -x "${file}" ]] && mode="100755"
+              blobs=$(echo "${blobs}" | jq --arg p "${file}" --arg s "${blob_sha}" --arg m "${mode}" \
+                '. + [{"path": $p, "mode": $m, "type": "blob", "sha": $s}]')
+            else
+              # Deleted file: set sha to null to remove from tree.
+              blobs=$(echo "${blobs}" | jq --arg p "${file}" \
+                '. + [{"path": $p, "mode": "100644", "type": "blob", "sha": null}]')
+            fi
+          done
+
+          # Create a new tree on top of the base tree.
+          tree_payload=$(jq -n --argjson blobs "${blobs}" --arg base_tree "${base_tree}" \
+            '{"base_tree": $base_tree, "tree": $blobs}')
+          tree_sha=$(echo "${tree_payload}" | gh api "repos/${REPO}/git/trees" --input - --jq '.sha')
+
+          # Create the commit — GitHub signs it automatically.
+          commit_payload=$(jq -n \
+            --arg msg "backport #${PR_NUMBER} into ${TARGET}" \
+            --arg tree "${tree_sha}" \
+            --arg parent "${head_sha}" \
+            '{"message": $msg, "tree": $tree, "parents": [$parent]}')
+          commit_sha=$(echo "${commit_payload}" | gh api "repos/${REPO}/git/commits" --input - --jq '.sha')
+
+          # Advance the branch ref to the new verified commit.
+          gh api --method PATCH "repos/${REPO}/git/refs/heads/${BRANCH}" \
+            -f "sha=${commit_sha}"
+
+          echo "commit_sha=${commit_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Open pull request
         id: open_pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -132,8 +180,6 @@ jobs:
           SHA: ${{ steps.validate.outputs.sha }}
           BRANCH: ${{ steps.cherry.outputs.branch }}
         run: |
-          git push -u --force origin "${BRANCH}"
-
           pr_url=$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url')
           if [[ -z "${pr_url}" ]]; then
             pr_url=$(gh pr create \
