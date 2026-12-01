@@ -89,7 +89,7 @@ type RateLimitSpec struct {
 	// Controls whether rate limiting is enforced. If true, requests exceeding limits are rejected.
 	// If false, request limits are monitored but requests that exceed limits are not blocked.
 	// The default value is `true`.
-	//+kubebuilder:default:=true
+	// +kubebuilder:default:=true
 	Enforce bool `json:"enforce,omitempty"`
 }
 
@@ -99,6 +99,10 @@ type RateLimitStatus struct {
 	Description string `json:"description,omitempty"`
 	// State describes the overall status of RateLimit. The possible values are `Ready`, `Warning`, and `Error`.
 	State string `json:"state,omitempty"`
+	// Conditions associated with the RateLimit reconciliation.
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 func (s *RateLimitStatus) Error(err error) {
@@ -116,8 +120,8 @@ func (s *RateLimitStatus) Warning(err error) {
 	s.Description = err.Error()
 }
 
-//+kubebuilder:object:root=true
-//+kubebuilder:subresource:status
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
 
 // RateLimit is the Schema for reate limits API.
 // +kubebuilder:printcolumn:name="Status",type="string",JSONPath=".status.state"

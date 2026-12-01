@@ -80,6 +80,11 @@ type APIRuleStatus struct {
 	State State `json:"state"`
 	// Description of APIRule status
 	Description string `json:"description,omitempty"`
+	// Contains conditions associated with the APIRule's status.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 func (s *APIRuleStatus) ApiRuleStatusVersion() versions.Version {
@@ -176,7 +181,6 @@ type Request struct {
 // HttpMethod specifies the HTTP request method. The list of supported methods is defined in RFC 9910: HTTP Semantics and RFC 5789: PATCH Method for HTTP.
 // +kubebuilder:validation:Enum=GET;HEAD;POST;PUT;DELETE;CONNECT;OPTIONS;TRACE;PATCH
 type HttpMethod string
-
 
 // JwtConfig is the configuration for the Istio JWT authentication and authorization.
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object

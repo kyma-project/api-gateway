@@ -77,7 +77,7 @@ type InternalDomainConfig struct {
 	// The full internal domain follows the pattern `{kymaSubdomain}.{KYMA_DOMAIN}`.
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
-	//+kubebuilder:default:="external"
+	// +kubebuilder:default:="external"
 	KymaSubdomain string `json:"kymaSubdomain"`
 }
 
@@ -91,6 +91,37 @@ const (
 	Ready State = "Ready"
 	// Error indicates that an error occurred during reconciliation.
 	Error State = "Error"
+)
+
+// Condition type constants.
+const (
+	ConditionTypeReady             = "Ready"
+	ConditionTypeCertificateReady  = "CertificateReady"
+	ConditionTypeDNSEntryReady     = "DNSEntryReady"
+	ConditionTypeGatewayConfigured = "GatewayConfigured"
+)
+
+// Condition reason constants.
+const (
+	ReasonReady       = "Ready"
+	ReasonFailed      = "ReconciliationFailed"
+	ReasonReconciling = "Reconciling"
+
+	ReasonCASecretInvalid              = "CASecretInvalid"
+	ReasonCASecretKeyAmbiguous         = "CASecretKeyAmbiguous"
+	ReasonCASecretNotFound             = "CASecretNotFound"
+	ReasonGardenerCRDUnavailable       = "GardenerCRDUnavailable"
+	ReasonCertificateError             = "CertificateError"
+	ReasonCertificatePending           = "CertificatePending"
+	ReasonDNSEntryError                = "DNSEntryError"
+	ReasonDNSEntryPending              = "DNSEntryPending"
+	ReasonExternalDomainConflict       = "ExternalDomainConflict"
+	ReasonInternalDomainTooLong        = "InternalDomainTooLong"
+	ReasonRegionHasNoSubjects          = "RegionHasNoSubjects"
+	ReasonRegionNotFound               = "RegionNotFound"
+	ReasonRegionsConfigMapInvalid      = "RegionsConfigMapInvalid"
+	ReasonRegionsConfigMapKeyAmbiguous = "RegionsConfigMapKeyAmbiguous"
+	ReasonRegionsConfigMapNotFound     = "RegionsConfigMapNotFound"
 )
 
 // ExternalGatewayStatus defines the observed state of an ExternalGateway.
@@ -107,6 +138,16 @@ type ExternalGatewayStatus struct {
 	// Description provides details about the ExternalGateway status.
 	// +optional
 	Description string `json:"description,omitempty"`
+
+	// ObservedGeneration reflects the **.metadata.generation** when this status was last updated.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
+	// Conditions hold granular per-component status.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // +kubebuilder:object:root=true
@@ -115,6 +156,7 @@ type ExternalGatewayStatus struct {
 // +kubebuilder:printcolumn:name="External Domain",type=string,JSONPath=`.spec.externalDomain`
 // +kubebuilder:printcolumn:name="State",type=string,JSONPath=`.status.state`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].reason`
 
 // ExternalGateway defines the Schema for the ExternalGateway API.
 type ExternalGateway struct {

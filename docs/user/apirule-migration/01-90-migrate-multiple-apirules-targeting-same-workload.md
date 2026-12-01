@@ -91,14 +91,14 @@ To learn how to do this, follow the procedure.
     To obtain the FQDN format of the hosts, get the domain of the referenced Gateway. For this, you use the following command:
 
    ```bash
-   kubectl get gateway <GATEWAY_NAME> -n <GATEWAY_NAMESPACE> -o jsonpath='{.spec.servers[0].hosts}'
+   kubectl get gateways.networking.istio.io <GATEWAY_NAME> -n <GATEWAY_NAMESPACE> -o jsonpath='{.spec.servers[0].hosts}'
     ```
    
    In the example scenario, the APIRules reference the `kyma-gateway` Gateway in the namespace `kyma-system`, so the command looks like this:
 
     ```bash
-    kubectl get gateway -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'
-   ["*.local.kyma.dev"]%
+    kubectl get gateways.networking.istio.io -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'
+    ["*.local.kyma.dev"]%
     ```
     Assuming the default domain is `local.kyma.dev`, the FQDN format of the hosts is:
     - `example1.local.kyma.dev`
@@ -199,14 +199,14 @@ To learn how to do this, follow the procedure.
           {LABEL_KEY}: {LABEL_VALUE}
     ```
 
-    In the example scenario, APIRules `v1beta1` spacify both **no_auth** and **jwt** handlers. Therefore, the temporarily applied AuthorizationPolicy looks like this:
+    In the example scenario, APIRules `v1beta1` specify both **no_auth** and **jwt** handlers. Therefore, the temporarily applied AuthorizationPolicy looks like this:
 
     ```yaml
     apiVersion: security.istio.io/v1
     kind: AuthorizationPolicy
     metadata:
       name: allow-migration
-      namespace: default
+      namespace: test
     spec:
       action: ALLOW
       rules:
@@ -228,7 +228,7 @@ To learn how to do this, follow the procedure.
           app: httpbin
     ```
 
-4. To migrate APIRules `v1beta1` to `v2`, follow the steps in [migration guidelines](../apirule-migration/README.md). During this process, the temporary AuthorizationPolicy ensures that requests from both `v1beta1` APIRules to the target workload are allowed.
+4. To migrate APIRules `v1beta1` to `v2`, follow the steps in [migration guidelines](./README.md). During this process, the temporary AuthorizationPolicy ensures that requests from both `v1beta1` APIRules to the target workload are allowed.
 
 
 5. After all APIRules targeting the same workload are migrated to `v2`, delete the temporary AuthorizationPolicy.

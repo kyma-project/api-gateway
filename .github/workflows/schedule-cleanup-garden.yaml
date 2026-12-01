@@ -11,19 +11,22 @@ on:
 jobs:
   cleanup-garden:
     name: Cleanup garden
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Prepare gardener kubeconfig
         shell: bash
         env:
           GARDENER_TOKEN: ${{ secrets.GARDENER_TOKEN }}
-        run: "${{ github.workspace }}/hack/ci/gardener_kubeconfig.sh"
+        run: "${{ github.workspace }}/hack/ci/gardener/kubeconfig.sh"
       - name: Cleanup garden
         shell: bash
         env:
           GARDENER_KUBECONFIG: "${{ github.workspace }}/gardener_kubeconfig.yaml"
           GARDENER_PROJECT_NAME: ${{ vars.GARDENER_PROJECT_NAME }}
-        run: "${{ github.workspace }}/hack/ci/cleanup-garden.sh"
+        run: "${{ github.workspace }}/hack/ci/gardener/cleanup.sh"

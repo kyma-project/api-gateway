@@ -21,11 +21,21 @@ import (
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/setup"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/e2e-framework/pkg/envconf"
 )
 
 const (
 	RegionName = "test-region"
 )
+
+// InternalSubdomain returns a short, unique subdomain for the ExternalGateway's
+// internal domain. The internal domain is assembled as "<subdomain>.<clusterDomain>"
+// and used as the Gardener Certificate CommonName, which is capped at 64 chars.
+// On Gardener the cluster domain (e.g. "<shoot>.shoot.live.k8s-hana.ondemand.com")
+// is long, so a short label keeps the assembled CommonName under the limit.
+func InternalSubdomain() string {
+	return envconf.RandomName("int", 10)
+}
 
 // RegionsConfigMapData returns the YAML content for a regions ConfigMap.
 func RegionsConfigMapData(region, subject string) string {
@@ -104,10 +114,6 @@ func CreateExternalGateway(t *testing.T, namespace, name, externalDomain, kymaSu
 	r, err := client.ResourcesClient(t)
 	if err != nil {
 		return nil, fmt.Errorf("getting resources client: %w", err)
-	}
-
-	if err := externalv1alpha1.AddToScheme(r.GetScheme()); err != nil {
-		return nil, fmt.Errorf("adding ExternalGateway scheme: %w", err)
 	}
 
 	eg := &externalv1alpha1.ExternalGateway{
@@ -225,7 +231,7 @@ func NewMTLSHTTPClient(t *testing.T, certPEM, keyPEM []byte, caCertPEMs ...[]byt
 	}
 
 	return &http.Client{
-		Transport: httphelper.TestLogTransportWrapper(t, "mtls-client", transport),
+		Transport: httphelper.TestLogTransportWrapper(t, "mtls-client", "", nil, transport),
 		Timeout:   15 * time.Second,
 	}, nil
 }
@@ -253,7 +259,6 @@ func AssertMTLSEndpoint(t *testing.T, method, url string, certPEM, keyPEM []byte
 		if err != nil {
 			return "", fmt.Errorf("creating request: %w", err)
 		}
-
 
 		resp, err := httpClient.Do(req)
 		if err != nil {

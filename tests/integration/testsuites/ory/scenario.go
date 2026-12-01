@@ -102,7 +102,7 @@ func (s *scenario) theAPIRuleIsUpdated(manifest string) error {
 	if err != nil {
 		return err
 	}
-	return helpers.UpdateApiRule(s.resourceManager, s.k8sClient, testcontext.GetRetryOpts(), res)
+	return helpers.UpdateApiRule(s.resourceManager, s.k8sClient, res)
 }
 
 func (s *scenario) theAPIRuleIsDeletedUsingv2alpha1Version() error {
@@ -195,6 +195,11 @@ func (s *scenario) thereIsAHttpbinService() error {
 		return err
 	}
 	_, err = s.resourceManager.CreateResources(s.k8sClient, resources...)
+	if err != nil {
+		return err
+	}
+
+	err = helpers.WaitForDeployment(s.resourceManager, s.k8sClient, s.Namespace, fmt.Sprintf("httpbin-%s", s.TestID), testcontext.GetRetryOpts())
 	if err != nil {
 		return err
 	}

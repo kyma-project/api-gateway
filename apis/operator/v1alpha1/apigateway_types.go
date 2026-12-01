@@ -58,13 +58,16 @@ type APIGatewayStatus struct {
 	// Contains the description of the APIGateway's state.
 	Description string `json:"description,omitempty"`
 	// Contains conditions associated with the APIGateway's status.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
-//+kubebuilder:object:root=true
-//+kubebuilder:subresource:status
-//+kubebuilder:printcolumn:JSONPath=".status.state",name="State",type="string"
-//+kubebuilder:resource:scope=Cluster,categories={kyma-modules,kyma-api-gateway}
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
+// +kubebuilder:printcolumn:JSONPath=".status.state",name="State",type="string"
+// +kubebuilder:resource:scope=Cluster,categories={kyma-modules,kyma-api-gateway}
 
 // APIGateway is the Schema for APIGateway APIs.
 type APIGateway struct {
@@ -77,7 +80,7 @@ type APIGateway struct {
 	Status APIGatewayStatus `json:"status,omitempty"`
 }
 
-//+kubebuilder:object:root=true
+// +kubebuilder:object:root=true
 
 // APIGatewayList contains a list of APIGateways.
 type APIGatewayList struct {
@@ -85,7 +88,6 @@ type APIGatewayList struct {
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []APIGateway `json:"items"`
 }
-
 
 // IsInDeletion returns true if the APIGateway is in deletion process, false otherwise.
 func (a *APIGateway) IsInDeletion() bool {

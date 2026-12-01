@@ -4,6 +4,7 @@ permissions:
   id-token: write # This is required by image-builder
   contents: write # Read is required by image-builder, write is required to push artifact
   actions: read # Read is required by upload-release-report job
+  code-quality: write # Required by call-unit-lint.yaml to upload coverage
 
 on:
   workflow_dispatch:
@@ -27,11 +28,11 @@ env:
   IMAGE_NAME: "europe-docker.pkg.dev/kyma-project/prod/api-gateway/releases/api-gateway-manager"
 
 jobs:
-  check-prerequisites: 
+  check-prerequisites:
     name: Check prerequisites
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate version format
         id: validate-version-format
@@ -81,18 +82,6 @@ jobs:
             exit 4
           fi
 
-      - name: Check whether release notes exist
-        id: check-release-notes
-        if: ${{ inputs.skip_all_checks == false }}
-        env:
-          CURRENT_RELEASE: ${{ inputs.version }}
-        run: |
-          rel_notes_file="docs/release-notes/${CURRENT_RELEASE}.md"
-          if [ ! -f "${rel_notes_file}" ]; then
-            echo "File with release notes ${rel_notes_file} does not exist"
-            exit 6
-          fi
-
   build-image:
     name: Build image
     uses: kyma-project/test-infra/.github/workflows/image-builder.yml@main
@@ -102,7 +91,7 @@ jobs:
       dockerfile: Dockerfile
       context: .
       build-args: |
-        VERSION="${{ inputs.version }}"
+        VERSION=${{ inputs.version }}
       tags: "${{ inputs.version }}"
 
   get-image:
@@ -146,35 +135,50 @@ jobs:
   #############################################
 
   e2e-tests-k3d:
-    name: E2E tests K3D
+   name: E2E tests K3D
+   runs-on: ubuntu-latest
+   needs: [ get-image ]
+   strategy:
+     fail-fast: false
+     matrix:
+       test_make_target: [ "e2e-test-part1", "e2e-test-part2" ]
+   steps:
+     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+     - uses: ./.github/actions/e2e-test-k3d
+       env:
+         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+       with:
+         manager_image: ${{ needs.get-image.outputs.image }}
+         test_make_target: ${{ matrix.test_make_target }}
+         k3d_configuration: 'default'
+
+  old-e2e-tests-k3d:
+    name: (old) E2E tests K3D
     runs-on: ubuntu-latest
     needs: [ get-image ]
-    strategy:
-      fail-fast: false
-      matrix:
-        test_make_target: [ "test-integration-ory", "test-integration-istio", "test-integration-v2alpha1", "test-integration-gateway", "test-integration-rate-limit", "test-integration-v2" ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-k3d
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          test_client_id: ${{ secrets.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
-          test_make_target: ${{ matrix.test_make_target }}
+          test_make_target: "test-integration-ory"
+          k3d_configuration: 'default'
 
   e2e-tests-aws:
     name: E2E tests AWS
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     needs: [ get-image ]
     strategy:
       fail-fast: false
       matrix:
-        test_make_target: [ "test-integration-ory", "test-integration-istio", "test-integration-v2alpha1", "test-integration-gateway", "test-integration-rate-limit", "test-integration-v2" ]
+        test_make_target: [ "e2e-test-part1", "e2e-test-part2" ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -183,11 +187,58 @@ jobs:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
-          gardener_provider: aws
-          test_client_id: ${{ secrets.CLIENT_ID }}
+          gardener_configuration: aws-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
           test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_make_target: ${{ matrix.test_make_target }}
+
+  old-e2e-tests-aws:
+    name: (old) E2E tests AWS
+    environment:
+      name: e2e
+      deployment: false
+    runs-on: ubuntu-latest
+    needs: [ get-image ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/e2e-test-gardener
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+        with:
+          manager_image: ${{ needs.get-image.outputs.image }}
+          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
+          gardener_configuration: aws-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
+          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
+          test_make_target: "test-integration-ory"
+
+  e2e-tests-gardener:
+    name: E2E gateway tests Gardener
+    environment:
+      name: e2e
+      deployment: false
+    runs-on: ubuntu-latest
+    needs: [ get-image ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/e2e-test-gardener
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+        with:
+          manager_image: ${{ needs.get-image.outputs.image }}
+          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
+          gardener_configuration: aws-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
+          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
+          test_make_target: e2e-test-gateway-gardener
+
 
   #############################################
   #
@@ -205,7 +256,7 @@ jobs:
       matrix:
         handler: [ "no_auth", "allow", "noop", "jwt", "oauth2_introspection" ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-k3d
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -213,9 +264,13 @@ jobs:
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           test_make_target: test-migration-zero-downtime-${{ matrix.handler }}
+          k3d_configuration: 'default'
 
   migration-downtime-tests-aws:
     name: Zero Downtime Migration Tests AWS
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     needs: [ get-image ]
     strategy:
@@ -223,7 +278,7 @@ jobs:
       matrix:
         handler: [ "no_auth", "allow", "noop", "jwt", "oauth2_introspection" ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -232,10 +287,10 @@ jobs:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
-          gardener_provider: aws
-          test_client_id: ${{ secrets.CLIENT_ID }}
+          gardener_configuration: aws-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
           test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_make_target: test-migration-zero-downtime-${{ matrix.handler }}
 
   #############################################
@@ -247,21 +302,25 @@ jobs:
 
   upgrade-tests-k3d:
     name: Upgrade tests K3D
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     needs: [ get-image ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/upgrade-test
+      - uses: ./.github/actions/upgrade-test-k3d
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          test_client_id: ${{ secrets.CLIENT_ID }}
+          test_client_id: ${{ vars.CLIENT_ID }}
           test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
-          target_branch: ${{github.ref_name}}
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
+          k3d_configuration: 'default'
+          test_make_target: 'test-upgrade'
 
   #############################################
   #
@@ -272,10 +331,13 @@ jobs:
 
   e2e-custom-domain-gcp:
     name: E2E custom domain tests GCP
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     needs: [ get-image ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -284,20 +346,22 @@ jobs:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
-          gardener_provider: gcp
-          test_client_id: ${{ secrets.CLIENT_ID }}
+          gardener_configuration: gcp-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
           test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
-          dns_secret_json: ${{ secrets.DNS_SECRET_JSON }}
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_custom_domain: ${{ vars.TEST_CUSTOM_DOMAIN }}
-          test_make_target: 'test-custom-domain'
+          test_make_target: 'e2e-test-custom-domain'
 
   e2e-custom-domain-aws:
     name: E2E custom domain tests AWS
+    environment:
+      name: e2e
+      deployment: false
     runs-on: ubuntu-latest
     needs: [ get-image ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -306,42 +370,32 @@ jobs:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
-          gardener_provider: aws
-          test_client_id: ${{ secrets.CLIENT_ID }}
+          gardener_configuration: aws-ipv4
+          test_client_id: ${{ vars.CLIENT_ID }}
           test_client_secret: ${{ secrets.CLIENT_SECRET }}
-          test_oidc_well_known_url: "${{ secrets.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
-          dns_secret_json: ${{ secrets.DNS_SECRET_JSON }}
+          test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_custom_domain: ${{ vars.TEST_CUSTOM_DOMAIN }}
-          test_make_target: 'test-custom-domain'
+          test_make_target: 'e2e-test-custom-domain'
 
   create-draft-release:
     name: Create draft release
     runs-on: ubuntu-latest
-    needs: [check-prerequisites, build-image, unit-tests, e2e-tests-k3d, e2e-tests-aws, upgrade-tests-k3d, e2e-custom-domain-gcp, e2e-custom-domain-aws, migration-downtime-tests-k3d, migration-downtime-tests-aws ]
+    needs: [ check-prerequisites, build-image, unit-tests, e2e-tests-k3d, e2e-tests-aws, old-e2e-tests-k3d, old-e2e-tests-aws, e2e-tests-gardener, upgrade-tests-k3d, e2e-custom-domain-gcp, e2e-custom-domain-aws, migration-downtime-tests-k3d, migration-downtime-tests-aws ]
     outputs:
       release_id: ${{ steps.create-draft-release.outputs.release_id }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Create changelog
-        id: create-changelog
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          CURRENT_RELEASE: ${{ inputs.version }}
-        run: ./scripts/create_changelog.sh "${CURRENT_RELEASE}" "CHANGELOG.md"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - name: Create draft release
         id: create-draft-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
           CURRENT_RELEASE: ${{ inputs.version }}
         run: |
-          release_notes_file="docs/release-notes/${CURRENT_RELEASE}.md"
-          changelog_file="CHANGELOG.md"
-          ./scripts/create_draft_release.sh "${CURRENT_RELEASE}" "${release_notes_file}" "${changelog_file}" "release_id.txt"
+          "${{ github.workspace }}/hack/ci/create-draft-release.sh" "${CURRENT_RELEASE}" "release_id.txt"
           release_id=$(cat "release_id.txt")
           echo "release_id=${release_id}" >> $GITHUB_OUTPUT
 
@@ -355,26 +409,27 @@ jobs:
 
   publish-release:
     name: Publish release
-    needs: [create-draft-release, check-prerequisites]
+    needs: [ create-draft-release, check-prerequisites ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Publish release assets
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
           CURRENT_RELEASE: ${{ inputs.version }}
           RELEASE_ID: ${{ needs.create-draft-release.outputs.release_id }}
-        run: ./scripts/publish_assets.sh "${IMAGE_NAME}" "${CURRENT_RELEASE}" "${RELEASE_ID}"
+        run: |
+          "${{ github.workspace }}/hack/ci/publish-assets.sh" "${IMAGE_NAME}" "${CURRENT_RELEASE}" "${RELEASE_ID}"
 
       - name: Publish release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
+          CURRENT_RELEASE: ${{ inputs.version }}
           RELEASE_ID: ${{ needs.create-draft-release.outputs.release_id }}
-        run: ./scripts/publish_release.sh "${RELEASE_ID}"
+        run: |
+          "${{ github.workspace }}/hack/ci/publish-release.sh" "${RELEASE_ID}" "${CURRENT_RELEASE}"
 
   upload-release-report:
     name: Upload release report
@@ -384,18 +439,48 @@ jobs:
     with:
       release_version: ${{ inputs.version }}
 
+  notify-sbom:
+    needs: [ check-prerequisites, publish-release ]
+    permissions:
+      id-token: write
+      contents: read
+    uses: kyma-project/compliancy/.github/workflows/notify-component-sbom.yml@main
+    secrets: inherit
+    with:
+      component: kyma-project.io/module/api-gateway
+      version: ${{ inputs.version }}
+
   notify:
     name: Notify
+    environment:
+      name: notifications
+      deployment: false
     runs-on: ubuntu-latest
-    needs: [check-prerequisites, publish-release, upload-release-report]
+    if: always()
+    needs: [ check-prerequisites, publish-release, upload-release-report, notify-sbom ]
     steps:
+      - name: Get actor email
+        id: get-actor-email
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          actor_data=$(gh api users/${{ github.actor }})
+          email=$(echo "${actor_data}" | jq -r '.email // empty')
+          if [ -z "${email}" ]; then
+            id=$(echo "${actor_data}" | jq -r '.id')
+            email="${id}+${{ github.actor }}@users.noreply.github.com"
+          fi
+          echo "email=${email}" >> $GITHUB_OUTPUT
       - name: Notify
-        uses: slackapi/slack-github-action@af78098f536edbc4de71162a307590698245be95
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
         with:
           webhook: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
           webhook-type: webhook-trigger
           payload-templated: true
           payload: |
-            repository: ${{ github.repository }},
+            repository: ${{ github.repository }}
             release: "${{ inputs.version }}"
-
+            status: "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') && !contains(needs.*.result, 'cancelled') && 'success' || 'failure' }}"
+            actor: "${{ github.actor }}"
+            email: "${{ steps.get-actor-email.outputs.email }}"
+            link: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}"

@@ -1,17 +1,21 @@
 package client
 
 import (
+	"net/http"
+	"sync"
+	"testing"
+
+	externalv1alpha1 "github.com/kyma-project/api-gateway/apis/gateway/external/v1alpha1"
+	ratelimitv1alpha1 "github.com/kyma-project/api-gateway/apis/gateway/ratelimit/v1alpha1"
 	v2 "github.com/kyma-project/api-gateway/apis/gateway/v2"
 	"istio.io/client-go/pkg/apis/networking/v1alpha3"
 	"istio.io/client-go/pkg/apis/security/v1beta1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
-	"net/http"
 	"sigs.k8s.io/controller-runtime/pkg/client/config"
 	"sigs.k8s.io/e2e-framework/klient/conf"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
-	"sync/atomic"
-	"testing"
 
 	httphelper "github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/http"
 	"k8s.io/client-go/rest"
@@ -19,7 +23,10 @@ import (
 
 const KubernetesClientLogPrefix = "kube-client"
 
-var isInitialized atomic.Bool
+var (
+	schemeOnce sync.Once
+	schemeErr  error
+)
 
 func ResourcesClient(t *testing.T) (*resources.Resources, error) {
 	path := conf.ResolveKubeConfigFile()
@@ -31,33 +38,43 @@ func ResourcesClient(t *testing.T) (*resources.Resources, error) {
 		return nil, err
 	}
 
-	if !isInitialized.Load() {
-		err = v2.AddToScheme(r.GetScheme())
-		if err != nil {
-			t.Logf("Failed to add v2 scheme: %v", err)
-			return nil, err
+	schemeOnce.Do(func() {
+		if err := v2.AddToScheme(r.GetScheme()); err != nil {
+			schemeErr = err
+			return
 		}
-
-		err = v1alpha3.AddToScheme(r.GetScheme())
-		if err != nil {
-			t.Logf("Failed to add v1alpha3 scheme: %v", err)
-			return nil, err
+		if err := v1alpha3.AddToScheme(r.GetScheme()); err != nil {
+			schemeErr = err
+			return
 		}
-
-		err = v1beta1.AddToScheme(r.GetScheme())
-		if err != nil {
-			t.Logf("Failed to add v1beta1 scheme: %v", err)
-			return nil, err
+		if err := v1beta1.AddToScheme(r.GetScheme()); err != nil {
+			schemeErr = err
+			return
 		}
-		isInitialized.Store(true)
+		if err := externalv1alpha1.AddToScheme(r.GetScheme()); err != nil {
+			schemeErr = err
+			return
+		}
+		if err := ratelimitv1alpha1.AddToScheme(r.GetScheme()); err != nil {
+			schemeErr = err
+			return
+		}
+	})
+	if schemeErr != nil {
+		t.Logf("Failed to register schemes: %v", schemeErr)
+		return nil, schemeErr
 	}
 
 	return r, nil
 }
 
 func wrapTestLog(t *testing.T, cfg *rest.Config) *rest.Config {
+	artifact := httphelper.OpenTestArtifactLog(t, KubernetesClientLogPrefix)
 	cfg.Wrap(func(rt http.RoundTripper) http.RoundTripper {
-		return httphelper.TestLogTransportWrapper(t, KubernetesClientLogPrefix, rt)
+		return httphelper.TestLogTransportWrapper(t, KubernetesClientLogPrefix, "", nil, rt,
+			httphelper.SuppressTestLog(),
+			httphelper.WithOutput(artifact),
+		)
 	})
 	return cfg
 }
@@ -70,4 +87,14 @@ func GetClientSet(t *testing.T) (*kubernetes.Clientset, error) {
 		return nil, err
 	}
 	return kubernetes.NewForConfig(restConfig)
+}
+
+func RegisterAdditionalSchemes(r *resources.Resources, additionalSchemes ...func(*runtime.Scheme) error) error {
+	for _, addToScheme := range additionalSchemes {
+		if err := addToScheme(r.GetScheme()); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

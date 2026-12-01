@@ -71,9 +71,11 @@ Appears in:
 
 | Field | Description | Validation |
 | --- | --- | --- |
-| **lastProcessedTime** <br /> [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) | LastProcessedTime represents the last time the ExternalGateway status was processed. | Optional |
-| **state** <br /> [State](#state) | State defines the reconciliation state of the ExternalGateway. | Enum: [Processing Ready Error] <br /> |
-| **description** <br /> string | Description provides details about the ExternalGateway status. | Optional |
+| **lastProcessedTime** <br /> [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) | LastProcessedTime represents the last time the ExternalGateway status was processed. | Optional <br /> |
+| **state** <br /> [State](#state) | State defines the reconciliation state of the ExternalGateway. | Enum: [Processing Ready Error] <br />Optional <br /> |
+| **description** <br /> string | Description provides details about the ExternalGateway status. | Optional <br /> |
+| **observedGeneration** <br /> integer | ObservedGeneration reflects the **.metadata.generation** when this status was last updated. | Optional <br /> |
+| **conditions** <br /> [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) array | Conditions hold granular per-component status. | Optional <br /> |
 
 ### InternalDomainConfig
 

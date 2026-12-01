@@ -5,13 +5,17 @@
 *.dll
 *.so
 *.dylib
-bin
+bin/*
+Dockerfile.cross
 
 # Test binary, build with `go test -c`
 *.test
 
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
+
+# Go workspace file
+go.work
 
 # Kubernetes Generated files - skip generated files, except for vendored files
 
@@ -55,3 +59,7 @@ config/default/kustomization.yaml
 **/logs
 tests/e2e/tests/*.json
 tests/e2e/tests/*.xml
+
+# e2e test artifacts (default dir; override via TEST_ARTIFACTS_DIR)
+test-artifacts/
+deprecations.txt
