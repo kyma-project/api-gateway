@@ -60,12 +60,12 @@ Appears in:
 | Field | Description | Validation |
 | --- | --- | --- |
 | **hosts** <br /> [Host](#host) array | Specifies the Service’s communication address for inbound external traffic.<br />The following formats are supported:<br />- A fully qualified domain name (FQDN) with at least two domain labels separated by dots. Each label must consist of lowercase alphanumeric characters or '-',<br />and must start and end with a lowercase alphanumeric character. For example, `my-example.domain.com`, or `example.com`.<br />- One lowercase RFC 1123 label (referred to as short host name) that must consist of lowercase alphanumeric characters or '-', and must start and end with a lowercase alphanumeric character. For example, `my-host`.<br />- A wildcard domain name prefixed with `*.` followed by a valid FQDN. For example, `*.example.com`.<br />If you define a single label, the domain name is taken from the Gateway referenced in the APIRule. In this case, the Gateway must provide the same single host for all Server definitions<br />and it must be prefixed with `*.`. Otherwise, the validation fails. | MaxItems: 1 <br />MaxLength: 255 <br />MinItems: 1 <br /> |
-| **service** <br /> [Service](#service) | Specifies the backend Service that receives traffic. The Service can be deployed inside the cluster.<br />If you don't define a Service at the **spec.service** level, each defined rule must<br />specify a Service at the **spec.rules.service** level. Otherwise, the validation fails. | Optional |
-| **gateway** <br /> string | Specifies the Istio Gateway. The field must reference an existing Gateway in the cluster.<br />Provide the Gateway in the format `namespace/gateway`.<br />Both the namespace and the Gateway name cannot be longer than 63 characters each.<br />Mutually exclusive with ExternalGateway. | MaxLength: 127 <br /> |
-| **externalGateway** <br /> string | Specifies the ExternalGateway. The field must reference an existing ExternalGateway in the cluster.<br />Provide the ExternalGateway in the format `namespace/externalgatewayname`.<br />Both the namespace and the ExternalGateway name cannot be longer than 63 characters each.<br />Mutually exclusive with Gateway. | MaxLength: 127 <br /> |
-| **corsPolicy** <br /> [CorsPolicy](#corspolicy) | Allows configuring CORS headers sent with the response. If **corsPolicy** is not defined, the CORS headers are removed from the response. | Optional |
+| **service** <br /> [Service](#service) | Specifies the backend Service that receives traffic. The Service can be deployed inside the cluster.<br />If you don't define a Service at the **spec.service** level, each defined rule must<br />specify a Service at the **spec.rules.service** level. Otherwise, the validation fails. | Optional <br /> |
+| **gateway** <br /> string | Specifies the Istio Gateway. The field must reference an existing Gateway in the cluster.<br />Provide the Gateway in the format `namespace/gateway`.<br />Both the namespace and the Gateway name cannot be longer than 63 characters each.<br />Mutually exclusive with ExternalGateway. | MaxLength: 127 <br />Optional <br /> |
+| **externalGateway** <br /> string | Specifies the ExternalGateway. The field must reference an existing ExternalGateway in the cluster.<br />Provide the ExternalGateway in the format `namespace/externalgatewayname`.<br />Both the namespace and the ExternalGateway name cannot be longer than 63 characters each.<br />Mutually exclusive with Gateway. | MaxLength: 127 <br />Optional <br /> |
+| **corsPolicy** <br /> [CorsPolicy](#corspolicy) | Allows configuring CORS headers sent with the response. If **corsPolicy** is not defined, the CORS headers are removed from the response. | Optional <br /> |
 | **rules** <br /> [Rule](#rule) array | Defines an ordered list of access rules. Each rule is an atomic configuration that<br />defines how to access a specific HTTP path. A rule consists of a path<br />pattern, one or more allowed HTTP methods, exactly one access strategy (**jwt**, **extAuth**,<br />or **noAuth**), and other optional configuration fields. | MinItems: 1 <br /> |
-| **timeout** <br /> [Timeout](#timeout) | Specifies the timeout for HTTP requests in seconds for all rules.<br />You can override the value for each rule. If no timeout is specified, the default timeout of 180 seconds applies. | Maximum: 3900 <br />Minimum: 1 <br /> |
+| **timeout** <br /> [Timeout](#timeout) | Specifies the timeout for HTTP requests in seconds for all rules.<br />You can override the value for each rule. If no timeout is specified, the default timeout of 180 seconds applies. | Maximum: 3900 <br />Minimum: 1 <br />Optional <br /> |
 
 ### APIRuleStatus
 
@@ -79,7 +79,7 @@ Appears in:
 | **lastProcessedTime** <br /> [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) | Represents the last time the APIRule status was processed. | Optional |
 | **state** <br /> [State](#state) | Defines the reconciliation state of the APIRule.<br />The possible states are `Ready`, `Warning`, or `Error`. | Enum: [Processing Deleting Ready Error Warning] <br />Required <br /> |
 | **description** <br /> string | Contains the description of the APIRule's status. | Optional |
-| **conditions** <br /> [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) array | Contains conditions associated with the APIRule's status. | Optional |
+| **conditions** <br /> [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) array | Contains conditions associated with the APIRule's status. | Optional <br /> |
 
 ### CorsPolicy
 
@@ -108,7 +108,7 @@ Appears in:
 | Field | Description | Validation |
 | --- | --- | --- |
 | **authorizers** <br /> string array | Specifies the name of the external authorization handler. | MinItems: 1 <br /> |
-| **restrictions** <br /> [JwtConfig](#jwtconfig) | Specifies JWT configuration for the external authorization handler. | Optional |
+| **restrictions** <br /> [JwtConfig](#jwtconfig) | Specifies JWT configuration for the external authorization handler. | Optional <br /> |
 
 ### Host
 
@@ -146,8 +146,8 @@ Appears in:
 | --- | --- | --- |
 | **issuer** <br /> string | Identifies the issuer that issued the JWT. The value must be a URL.<br />Although HTTP is allowed, it is recommended that you use only HTTPS endpoints. | Optional |
 | **jwksUri** <br /> string | Contains the URL of the provider’s public key set to validate the signature of the JWT.<br />The value must be a URL. Although HTTP is allowed, it is recommended that you use only HTTPS endpoints. | Optional |
-| **fromHeaders** <br /> [JwtHeader](#jwtheader) array | Specifies the list of headers from which the JWT token is extracted. | Optional |
-| **fromParams** <br /> string array | Specifies the list of parameters from which the JWT token is extracted. | Optional |
+| **fromHeaders** <br /> [JwtHeader](#jwtheader) array | Specifies the list of headers from which the JWT token is extracted. | Optional <br /> |
+| **fromParams** <br /> string array | Specifies the list of parameters from which the JWT token is extracted. | Optional <br /> |
 
 ### JwtAuthorization
 
@@ -158,8 +158,8 @@ Appears in:
 
 | Field | Description | Validation |
 | --- | --- | --- |
-| **requiredScopes** <br /> string array | Specifies the list of required scope values for the JWT. | Optional |
-| **audiences** <br /> string array | Specifies the list of audiences required for the JWT. | Optional |
+| **requiredScopes** <br /> string array | Specifies the list of required scope values for the JWT. | Optional <br /> |
+| **audiences** <br /> string array | Specifies the list of audiences required for the JWT. | Optional <br /> |
 
 ### JwtConfig
 
@@ -184,7 +184,7 @@ Appears in:
 | Field | Description | Validation |
 | --- | --- | --- |
 | **name** <br /> string | Specifies the name of the header from which the JWT token is extracted. | Optional |
-| **prefix** <br /> string | Specifies the prefix used before the JWT token. The default is `Bearer`. | Optional |
+| **prefix** <br /> string | Specifies the prefix used before the JWT token. The default is `Bearer`. | Optional <br /> |
 
 
 ### Request
@@ -194,8 +194,8 @@ Appears in:
 
 | Field | Description | Validation |
 | --- | --- | --- |
-| **cookies** <br /> object (keys:string, values:string) | Specifies a list of cookie key-value pairs, that are forwarded inside the Cookie header. | Optional |
-| **headers** <br /> object (keys:string, values:string) | Specifies a list of header key-value pairs that are forwarded as header=value to the target workload. | Optional |
+| **cookies** <br /> object (keys:string, values:string) | Specifies a list of cookie key-value pairs, that are forwarded inside the Cookie header. | Optional <br /> |
+| **headers** <br /> object (keys:string, values:string) | Specifies a list of header key-value pairs that are forwarded as header=value to the target workload. | Optional <br /> |
 
 ### Rule
 
@@ -211,13 +211,13 @@ Appears in:
 | Field | Description | Validation |
 | --- | --- | --- |
 | **path** <br /> string | Specifies the path on which the Service is exposed. The supported configurations are:<br /> - Exact path (e.g. /abc) - matches the specified path exactly.<br /> - The `{*}` operator (for example, `/foo/{*}` or `/foo/{*}/bar`) - matches<br />any request that matches the pattern with exactly one path segment in the operator's place.<br /> - The `{**}` operator (for example, `/foo/{**}` or `/foo/{**}/bar`) -<br /> matches any request that matches the pattern with zero or more path segments in the operator's place.<br /> The `{**}` operator must be the last operator in the path.<br /> - The wildcard path `/*` - matches all paths. Equivalent to the `/{**}` path.<br />The value might contain the operators `{*}` and/or `{**}`. It can also be a wildcard match `/*`.<br />For more information, see [Ordering Rules in APIRule v2](https://kyma-project.io/external-content/api-gateway/docs/user/expose-workloads/significance-of-rule-path-and-method-order.html). | Pattern: `^((\/([A-Za-z0-9-._~!$&'()+,;=:@]\|%[0-9a-fA-F]{2})*)\|(\/\{\*{1,2}\}))+$\|^\/\*$` <br /> |
-| **service** <br /> [Service](#service) | Specifies the backend Service that receives traffic. The Service must be deployed inside the cluster.<br />If you don't define a Service at the **spec.service** level, each defined rule must<br />specify a Service at the **spec.rules.service** level. Otherwise, the validation fails. | Optional |
+| **service** <br /> [Service](#service) | Specifies the backend Service that receives traffic. The Service must be deployed inside the cluster.<br />If you don't define a Service at the **spec.service** level, each defined rule must<br />specify a Service at the **spec.rules.service** level. Otherwise, the validation fails. | Optional <br /> |
 | **methods** <br /> [HttpMethod](#httpmethod) array | Specifies the list of HTTP request methods available for spec.rules.path.<br />The list of supported methods is defined in [RFC 9910: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)<br />and [RFC 5789: PATCH Method for HTTP](https://www.rfc-editor.org/rfc/rfc5789.html). | Enum: [GET HEAD POST PUT DELETE CONNECT OPTIONS TRACE PATCH] <br />MinItems: 1 <br /> |
-| **noAuth** <br /> boolean | Disables authorization when set to `true`. | Optional |
-| **jwt** <br /> [JwtConfig](#jwtconfig) | Specifies the Istio JWT configuration. | Optional |
-| **extAuth** <br /> [ExtAuth](#extauth) | Specifies the external authorization configuration. | Optional |
-| **timeout** <br /> [Timeout](#timeout) | Specifies the timeout, in seconds, for HTTP requests made to spec.rules.path.<br />Timeout definitions set at this level take precedence over any timeout defined<br />at the spec.timeout level. The maximum timeout is limited to 3900 seconds (65 minutes). | Maximum: 3900 <br />Minimum: 1 <br /> |
-| **request** <br /> [Request](#request) | Defines request modification rules, which are applied before forwarding the request to the target workload. | Optional |
+| **noAuth** <br /> boolean | Disables authorization when set to `true`. | Optional <br /> |
+| **jwt** <br /> [JwtConfig](#jwtconfig) | Specifies the Istio JWT configuration. | Optional <br /> |
+| **extAuth** <br /> [ExtAuth](#extauth) | Specifies the external authorization configuration. | Optional <br /> |
+| **timeout** <br /> [Timeout](#timeout) | Specifies the timeout, in seconds, for HTTP requests made to spec.rules.path.<br />Timeout definitions set at this level take precedence over any timeout defined<br />at the spec.timeout level. The maximum timeout is limited to 3900 seconds (65 minutes). | Maximum: 3900 <br />Minimum: 1 <br />Optional <br /> |
+| **request** <br /> [Request](#request) | Defines request modification rules, which are applied before forwarding the request to the target workload. | Optional <br /> |
 
 ### Service
 
@@ -232,7 +232,7 @@ Appears in:
 | Field | Description | Validation |
 | --- | --- | --- |
 | **name** <br /> string | Specifies the name of the exposed Service. | Optional |
-| **namespace** <br /> string | Specifies the namespace of the exposed Service. | Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br /> |
+| **namespace** <br /> string | Specifies the namespace of the exposed Service. | Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Optional <br /> |
 | **port** <br /> integer | Specifies the communication port of the exposed Service. | Maximum: 65535 <br />Minimum: 1 <br /> |
 
 ### State

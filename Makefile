@@ -309,30 +309,30 @@ CRD_REF_DOCS_FLAGS = --max-depth=15 --renderer=markdown --config=crd-ref-docs/co
 .PHONY: generate-crd-docs
 generate-crd-docs: bin/crd-ref-docs ## Generate CRD docs
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md --source-path=apis/gateway/v2
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	rm docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	rm docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md --source-path=apis/operator/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	rm docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	rm docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md --source-path=apis/gateway/ratelimit/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	rm docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	rm docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md --source-path=apis/gateway/external/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	rm docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	rm docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md.bak
