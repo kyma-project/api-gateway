@@ -1,0 +1,160 @@
+name: Backport
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+# Serialize per PR+comment so two rapid /backport comments cannot race the
+# same target branch. Do not cancel in progress: an aborted cherry-pick could
+# leave a half-pushed branch.
+concurrency:
+  group: backport-${{ github.event.issue.number }}-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+jobs:
+  pr_commented:
+    name: Backport on comment
+    # github.event.issue.pull_request is set only on PRs, not plain issues.
+    if: ${{ github.event.issue.pull_request && startsWith(github.event.comment.body, '/backport ') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Parse target branch
+        id: parse
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          if ! target=$(bash hack/ci/backport-parse.sh); then
+            echo "invalid=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "target=${target}" >> "$GITHUB_OUTPUT"
+
+      - name: Reject malformed command
+        if: ${{ steps.parse.outputs.invalid == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            -f body="Could not parse the backport command. Usage: \`/backport release-<major>.<minor>\` (e.g. \`/backport release-2.5\`)."
+          exit 1
+
+      - name: Check commenter permissions
+        id: perm
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          permission=$(gh api "repos/${REPO}/collaborators/${COMMENTER}/permission" --jq '.permission')
+          echo "Commenter ${COMMENTER} has permission: ${permission}"
+          if [[ "${permission}" != "write" && "${permission}" != "admin" ]]; then
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -f body="@${COMMENTER} you need write access to run \`/backport\`."
+            exit 1
+          fi
+
+      - name: Validate PR is merged and target branch exists
+        id: validate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+        run: |
+          merged=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merged')
+          if [[ "${merged}" != "true" ]]; then
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -f body="Backport skipped: PR #${PR_NUMBER} is not merged."
+            exit 1
+          fi
+
+          sha=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merge_commit_sha')
+          if [[ -z "${sha}" || "${sha}" == "null" ]]; then
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -f body="Backport failed: PR #${PR_NUMBER} has no merge commit SHA."
+            exit 1
+          fi
+
+          if ! git ls-remote --exit-code --heads origin "${TARGET}" >/dev/null 2>&1; then
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -f body="Backport failed: target branch \`${TARGET}\` does not exist."
+            exit 1
+          fi
+
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Cherry-pick onto target branch
+        id: cherry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          SHA: ${{ steps.validate.outputs.sha }}
+          USERNAME: ${{ vars.ACTIONS_BOT_NAME }}
+          EMAIL: ${{ vars.ACTIONS_BOT_EMAIL }}
+        run: |
+          git config user.name "${USERNAME}"
+          git config user.email "${EMAIL}"
+
+          branch="backport-${PR_NUMBER}-${TARGET}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+
+          git checkout "${TARGET}"
+          git checkout -b "${branch}"
+
+          if ! git cherry-pick "${SHA}"; then
+            git cherry-pick --abort
+            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -f body="Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:
+          \`\`\`
+          git checkout ${TARGET}
+          git checkout -b backport-${PR_NUMBER}-${TARGET}
+          git cherry-pick ${SHA}
+          \`\`\`"
+            exit 1
+          fi
+
+      - name: Push branch and open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          SHA: ${{ steps.validate.outputs.sha }}
+          BRANCH: ${{ steps.cherry.outputs.branch }}
+        run: |
+          # A prior /backport for this same PR+target may have left this branch
+          # on the remote. Force-push so a re-run replaces it instead of failing
+          # on a non-fast-forward with no feedback. The branch name is fully
+          # derived from PR number + target, so it only ever overwrites a
+          # previous attempt at this same back-port, never unrelated work.
+          git push -u --force origin "${BRANCH}"
+
+          # Reuse an existing open back-port PR if a prior run already opened one
+          # for this branch; otherwise create it. Avoids `gh pr create` failing
+          # on a re-run.
+          pr_url=$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url')
+          if [[ -z "${pr_url}" ]]; then
+            pr_url=$(gh pr create \
+              --base "${TARGET}" \
+              --head "${BRANCH}" \
+              --title "backport: #${PR_NUMBER} onto ${TARGET}" \
+              --body "Automated back-port of #${PR_NUMBER} (\`${SHA}\`) onto \`${TARGET}\`.")
+          fi
+
+          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            -f body="Backported onto \`${TARGET}\`: ${pr_url}"
