@@ -52,7 +52,7 @@ manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and Cust
 .PHONY: sync-vendors-crds
 sync-vendors-crds: ## Vendor third-party CRDs into hack/crds from Go module dependencies (istio.io/api, gardener/*). Run after bumping these modules in go.mod.
 	@set -e; \
-	GARDENER_CERT_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/cert-management)/pkg/apis/cert/crds; \
+	GARDENER_CERT_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/cert-management/pkg/apis)/cert/crds; \
 	GARDENER_DNS_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/external-dns-management)/pkg/apis/dns/crds; \
 	ISTIO_CRDS=$$(go list -m -f '{{.Dir}}' istio.io/api)/kubernetes/customresourcedefinitions.gen.yaml; \
 	cp $$GARDENER_CERT_DIR/cert.gardener.cloud_certificates.yaml hack/crds/gardener/cert.gardener.cloud_certificate.yaml; \
