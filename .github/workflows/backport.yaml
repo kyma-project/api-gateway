@@ -9,9 +9,6 @@ permissions:
   pull-requests: write
   issues: write
 
-# Serialize per PR+comment so two rapid /backport comments cannot race the
-# same target branch. Do not cancel in progress: an aborted cherry-pick could
-# leave a half-pushed branch.
 concurrency:
   group: backport-${{ github.event.issue.number }}-${{ github.event.comment.id }}
   cancel-in-progress: false
@@ -19,7 +16,6 @@ concurrency:
 jobs:
   pr_commented:
     name: Backport on comment
-    # github.event.issue.pull_request is set only on PRs, not plain issues.
     if: ${{ github.event.issue.pull_request && startsWith(github.event.comment.body, '/backport ') }}
     runs-on: ubuntu-latest
     steps:
@@ -28,9 +24,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Each step below records a human-readable reason to backport-error.txt
-      # before failing. The final "Report result" step turns that into exactly
-      # one PR comment (with a run link), so every failure path responds once.
       - name: Parse target branch
         id: parse
         env:
@@ -92,14 +85,16 @@ jobs:
           USERNAME: ${{ vars.ACTIONS_BOT_NAME }}
           EMAIL: ${{ vars.ACTIONS_BOT_EMAIL }}
         run: |
-          git config user.name "${USERNAME}"
-          git config user.email "${EMAIL}"
+          git config user.name "${USERNAME:-github-actions[bot]}"
+          git config user.email "${EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
 
           branch="backport-${PR_NUMBER}-${TARGET}"
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
 
           git checkout "${TARGET}"
           git checkout -b "${branch}"
+
+          git fetch origin "${SHA}"
 
           # -x appends "(cherry picked from commit <sha>)" to the message so the
           # back-port commit records its origin on the release branch.
@@ -126,16 +121,8 @@ jobs:
           SHA: ${{ steps.validate.outputs.sha }}
           BRANCH: ${{ steps.cherry.outputs.branch }}
         run: |
-          # A prior /backport for this same PR+target may have left this branch
-          # on the remote. Force-push so a re-run replaces it instead of failing
-          # on a non-fast-forward with no feedback. The branch name is fully
-          # derived from PR number + target, so it only ever overwrites a
-          # previous attempt at this same back-port, never unrelated work.
           git push -u --force origin "${BRANCH}"
 
-          # Reuse an existing open back-port PR if a prior run already opened one
-          # for this branch; otherwise create it. Avoids `gh pr create` failing
-          # on a re-run.
           pr_url=$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url')
           if [[ -z "${pr_url}" ]]; then
             pr_url=$(gh pr create \
@@ -146,9 +133,6 @@ jobs:
           fi
           echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
 
-      # Always responds: on success links the back-port PR; on any failure posts
-      # the reason recorded in backport-error.txt (or a generic message if a
-      # step died without recording one) plus a link to this run.
       - name: Report result
         if: ${{ always() }}
         env:
