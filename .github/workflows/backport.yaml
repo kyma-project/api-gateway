@@ -96,16 +96,27 @@ jobs:
 
           git fetch origin "${SHA}"
 
+          # A PR merged with a merge commit has two parents; cherry-pick needs
+          # -m 1 to follow the mainline (first parent). A squash/rebase merge is
+          # a single-parent commit, where -m is rejected. Pick the flag from the
+          # actual parent count so both merge strategies work.
+          parents=$(git rev-list --parents -n 1 "${SHA}" | wc -w)
+          if [[ "${parents}" -gt 2 ]]; then
+            mainline=(-m 1)
+          else
+            mainline=()
+          fi
+
           # -x appends "(cherry picked from commit <sha>)" to the message so the
           # back-port commit records its origin on the release branch.
-          if ! git cherry-pick -x "${SHA}"; then
-            git cherry-pick --abort
+          if ! git cherry-pick -x "${mainline[@]}" "${SHA}"; then
+            git cherry-pick --abort || true
             {
               echo "Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:"
               echo '```'
               echo "git checkout ${TARGET}"
               echo "git checkout -b backport-${PR_NUMBER}-${TARGET}"
-              echo "git cherry-pick -x ${SHA}"
+              echo "git cherry-pick -x ${mainline[*]} ${SHA}"
               echo '```'
             } > backport-error.txt
             exit 1
