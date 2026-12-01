@@ -1,4 +1,4 @@
-name: Backport
+name: Backport PR to release branch
 
 on:
   issue_comment:
@@ -28,41 +28,30 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Each step below records a human-readable reason to backport-error.txt
+      # before failing. The final "Report result" step turns that into exactly
+      # one PR comment (with a run link), so every failure path responds once.
       - name: Parse target branch
         id: parse
         env:
           COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
           if ! target=$(bash hack/ci/backport-parse.sh); then
-            echo "invalid=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "Could not parse the backport command. Usage: \`/backport release-<major>.<minor>\` (e.g. \`/backport release-2.5\`)." > backport-error.txt
+            exit 1
           fi
           echo "target=${target}" >> "$GITHUB_OUTPUT"
 
-      - name: Reject malformed command
-        if: ${{ steps.parse.outputs.invalid == 'true' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.issue.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-            -f body="Could not parse the backport command. Usage: \`/backport release-<major>.<minor>\` (e.g. \`/backport release-2.5\`)."
-          exit 1
-
       - name: Check commenter permissions
-        id: perm
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           COMMENTER: ${{ github.event.comment.user.login }}
-          PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           permission=$(gh api "repos/${REPO}/collaborators/${COMMENTER}/permission" --jq '.permission')
           echo "Commenter ${COMMENTER} has permission: ${permission}"
           if [[ "${permission}" != "write" && "${permission}" != "admin" ]]; then
-            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              -f body="@${COMMENTER} you need write access to run \`/backport\`."
+            echo "@${COMMENTER} you need write access to run \`/backport\`." > backport-error.txt
             exit 1
           fi
 
@@ -76,21 +65,18 @@ jobs:
         run: |
           merged=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merged')
           if [[ "${merged}" != "true" ]]; then
-            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              -f body="Backport skipped: PR #${PR_NUMBER} is not merged."
+            echo "Backport skipped: PR #${PR_NUMBER} is not merged." > backport-error.txt
             exit 1
           fi
 
           sha=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merge_commit_sha')
           if [[ -z "${sha}" || "${sha}" == "null" ]]; then
-            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              -f body="Backport failed: PR #${PR_NUMBER} has no merge commit SHA."
+            echo "Backport failed: PR #${PR_NUMBER} has no merge commit SHA." > backport-error.txt
             exit 1
           fi
 
           if ! git ls-remote --exit-code --heads origin "${TARGET}" >/dev/null 2>&1; then
-            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              -f body="Backport failed: target branch \`${TARGET}\` does not exist."
+            echo "Backport failed: target branch \`${TARGET}\` does not exist." > backport-error.txt
             exit 1
           fi
 
@@ -99,7 +85,6 @@ jobs:
       - name: Cherry-pick onto target branch
         id: cherry
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.issue.number }}
           TARGET: ${{ steps.parse.outputs.target }}
@@ -116,19 +101,23 @@ jobs:
           git checkout "${TARGET}"
           git checkout -b "${branch}"
 
-          if ! git cherry-pick "${SHA}"; then
+          # -x appends "(cherry picked from commit <sha>)" to the message so the
+          # back-port commit records its origin on the release branch.
+          if ! git cherry-pick -x "${SHA}"; then
             git cherry-pick --abort
-            gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              -f body="Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:
-          \`\`\`
-          git checkout ${TARGET}
-          git checkout -b backport-${PR_NUMBER}-${TARGET}
-          git cherry-pick ${SHA}
-          \`\`\`"
+            {
+              echo "Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:"
+              echo '```'
+              echo "git checkout ${TARGET}"
+              echo "git checkout -b backport-${PR_NUMBER}-${TARGET}"
+              echo "git cherry-pick -x ${SHA}"
+              echo '```'
+            } > backport-error.txt
             exit 1
           fi
 
       - name: Push branch and open pull request
+        id: open_pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -155,6 +144,29 @@ jobs:
               --title "backport: #${PR_NUMBER} onto ${TARGET}" \
               --body "Automated back-port of #${PR_NUMBER} (\`${SHA}\`) onto \`${TARGET}\`.")
           fi
+          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
 
-          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-            -f body="Backported onto \`${TARGET}\`: ${pr_url}"
+      # Always responds: on success links the back-port PR; on any failure posts
+      # the reason recorded in backport-error.txt (or a generic message if a
+      # step died without recording one) plus a link to this run.
+      - name: Report result
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          PR_URL: ${{ steps.open_pr.outputs.pr_url }}
+          SUCCESS: ${{ job.status == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ "${SUCCESS}" == "true" ]]; then
+            body="Backported onto \`${TARGET}\`: ${PR_URL}"
+          elif [[ -f backport-error.txt ]]; then
+            body="$(cat backport-error.txt)
+
+          Run log: ${RUN_URL}"
+          else
+            body="Backport failed. See the run log for details: ${RUN_URL}"
+          fi
+          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="${body}"
