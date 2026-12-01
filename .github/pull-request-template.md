@@ -33,7 +33,7 @@ Consider all the following items. If your contribution violates any of them, or 
 
 **Release Notes**
 
-<!-- Fill in the relevant sections for user-facing changes. Leave blocks empty for no release note. -->
+<!-- Fill in the relevant sections for user-facing changes. Leave unused blocks empty (do not delete them) — the order of sections matters. -->
 
 ```release-notes-new-features
 
