@@ -110,6 +110,12 @@ func occupiesHost(vs *networkingv1beta1.VirtualService, host string) bool {
 		if h == host {
 			return true
 		}
+		if strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:]) {
+			return true
+		}
+		if strings.HasPrefix(host, "*.") && strings.HasSuffix(h, host[1:]) {
+			return true
+		}
 	}
 	return false
 }
