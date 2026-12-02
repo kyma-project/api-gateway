@@ -94,7 +94,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
@@ -117,7 +117,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
@@ -170,7 +170,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
@@ -236,7 +236,7 @@ jobs:
       - uses: ./.github/actions/k8s-compatibility-test-aws
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           test_client_id: ${{ vars.CLIENT_ID }}
@@ -259,7 +259,7 @@ jobs:
       - uses: ./.github/actions/k8s-compatibility-test-aws
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           test_client_id: ${{ vars.CLIENT_ID }}
@@ -311,7 +311,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
@@ -341,7 +341,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
@@ -365,7 +365,7 @@ jobs:
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APIGATEWAY_ACCESS_SIG_BASE64: ${{ secrets.GARDENER_APIRULE_ACCESS }}
+          APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           gardener_secret: ${{ secrets.GARDENER_TOKEN }}
