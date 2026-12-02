@@ -344,4 +344,92 @@ var _ = Describe("Validate hosts", func() {
 		Expect(problems[0].AttributePath).To(Equal(".spec.hosts[0]"))
 		Expect(problems[0].Message).To(Equal("Host is occupied by another Virtual Service"))
 	})
+
+	It("Should fail if an existing wildcard Virtual Service covers the exact host being claimed", func() {
+		//given
+		apiRule := &v2alpha1.APIRule{
+			ObjectMeta: metav1.ObjectMeta{Name: "new-rule", Namespace: "ns"},
+			Spec: v2alpha1.APIRuleSpec{
+				Hosts: []*v2alpha1.Host{ptr.To(v2alpha1.Host("foo.example.com"))},
+			},
+		}
+		vsList := networkingv1beta1.VirtualServiceList{
+			Items: []*networkingv1beta1.VirtualService{
+				{Spec: v1beta1.VirtualService{Hosts: []string{"*.example.com"}}},
+			},
+		}
+
+		//when
+		problems := validateHosts(".spec", vsList, networkingv1beta1.GatewayList{}, apiRule)
+
+		//then
+		Expect(problems).To(HaveLen(1))
+		Expect(problems[0].AttributePath).To(Equal(".spec.hosts[0]"))
+		Expect(problems[0].Message).To(Equal("Host is occupied by another Virtual Service"))
+	})
+
+	It("Should succeed if an incoming wildcard host coexists with an existing exact host", func() {
+		//given
+		apiRule := &v2alpha1.APIRule{
+			ObjectMeta: metav1.ObjectMeta{Name: "new-rule", Namespace: "ns"},
+			Spec: v2alpha1.APIRuleSpec{
+				Hosts: []*v2alpha1.Host{ptr.To(v2alpha1.Host("*.example.com"))},
+			},
+		}
+		vsList := networkingv1beta1.VirtualServiceList{
+			Items: []*networkingv1beta1.VirtualService{
+				{Spec: v1beta1.VirtualService{Hosts: []string{"foo.example.com"}}},
+			},
+		}
+
+		//when
+		problems := validateHosts(".spec", vsList, networkingv1beta1.GatewayList{}, apiRule)
+
+		//then
+		Expect(problems).To(HaveLen(0))
+	})
+
+	It("Should fail if an existing broader wildcard covers the narrower wildcard host being claimed", func() {
+		//given
+		apiRule := &v2alpha1.APIRule{
+			ObjectMeta: metav1.ObjectMeta{Name: "new-rule", Namespace: "ns"},
+			Spec: v2alpha1.APIRuleSpec{
+				Hosts: []*v2alpha1.Host{ptr.To(v2alpha1.Host("*.foo.example.com"))},
+			},
+		}
+		vsList := networkingv1beta1.VirtualServiceList{
+			Items: []*networkingv1beta1.VirtualService{
+				{Spec: v1beta1.VirtualService{Hosts: []string{"*.example.com"}}},
+			},
+		}
+
+		//when
+		problems := validateHosts(".spec", vsList, networkingv1beta1.GatewayList{}, apiRule)
+
+		//then
+		Expect(problems).To(HaveLen(1))
+		Expect(problems[0].AttributePath).To(Equal(".spec.hosts[0]"))
+		Expect(problems[0].Message).To(Equal("Host is occupied by another Virtual Service"))
+	})
+
+	It("Should succeed if an incoming broader wildcard coexists with an existing narrower wildcard", func() {
+		//given
+		apiRule := &v2alpha1.APIRule{
+			ObjectMeta: metav1.ObjectMeta{Name: "new-rule", Namespace: "ns"},
+			Spec: v2alpha1.APIRuleSpec{
+				Hosts: []*v2alpha1.Host{ptr.To(v2alpha1.Host("*.example.com"))},
+			},
+		}
+		vsList := networkingv1beta1.VirtualServiceList{
+			Items: []*networkingv1beta1.VirtualService{
+				{Spec: v1beta1.VirtualService{Hosts: []string{"*.foo.example.com"}}},
+			},
+		}
+
+		//when
+		problems := validateHosts(".spec", vsList, networkingv1beta1.GatewayList{}, apiRule)
+
+		//then
+		Expect(problems).To(HaveLen(0))
+	})
 })
