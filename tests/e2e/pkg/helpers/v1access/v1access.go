@@ -24,8 +24,10 @@ const (
 	V1AccessConfigMapName       = "apirule-access"
 	V1AccessConfigMapNamespace  = "kyma-system"
 	signatureKey                = "access.sig"
-	accessSigEnvVar             = "APIGATEWAY_ACCESS_SIG_BASE64"
-	localKymaDevSignature       = "xEYGAAobIJRdbtfrgZYkBehKLGT3pI8YVu22FPHyHJWVjpTzvSPa+8vQFjsiHcrLvmDfEy56Y/D9Xfq/Qtt6o41bvKMqJPUByxRiAAAAAABsb2NhbC5reW1hLmRldsKYBgAbCgAAACkFgmj7jOoioQb7y9AWOyIdysu+YN8TLnpj8P1d+r9C23qjjVu8oyok9QAAAACp7CCUXW7X64GWJAXoSixk96SPGFbtthTx8hyVlY6U870j2t8v/C1gL5Vkw9+y7sfd/GKzAZGIwlf6+XDM8U4VlHtS/CRKP155fLX9g96/jixWU7JZgCf3Yo/a5Bwjg0TYkQM="
+	// accessSigEnvVar is the base64-encoded PGP-signed domain name of the Gardener test cluster, equivalent to localKymaDevSignature but for real clusters
+	accessSigEnvVar = "APIRULE_V1_TEST_SIGNATURE_BASE64"
+	// localKymaDevSignature is a PGP-signed domain name for local.kyma.dev. It is not a secret.
+	localKymaDevSignature = "xEYGAAobIJRdbtfrgZYkBehKLGT3pI8YVu22FPHyHJWVjpTzvSPa+8vQFjsiHcrLvmDfEy56Y/D9Xfq/Qtt6o41bvKMqJPUByxRiAAAAAABsb2NhbC5reW1hLmRldsKYBgAbCgAAACkFgmj7jOoioQb7y9AWOyIdysu+YN8TLnpj8P1d+r9C23qjjVu8oyok9QAAAACp7CCUXW7X64GWJAXoSixk96SPGFbtthTx8hyVlY6U870j2t8v/C1gL5Vkw9+y7sfd/GKzAZGIwlf6+XDM8U4VlHtS/CRKP155fLX9g96/jixWU7JZgCf3Yo/a5Bwjg0TYkQM="
 )
 
 func CreateAllowAPIRuleV1Signatures(ctx context.Context, r *resources.Resources, t *testing.T) error {
