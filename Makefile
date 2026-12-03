@@ -192,6 +192,10 @@ e2e-test-part1:
 e2e-test-part2:
 	make -C tests/e2e/tests e2e-test-part2
 
+.PHONY: e2e-test-all-parallel
+e2e-test-all-parallel:
+	make -C tests/e2e/tests e2e-test-all-parallel
+
 .PHONY: e2e-test-custom-domain
 e2e-test-custom-domain:
 	make -C tests/e2e/tests e2e-test-custom-domain

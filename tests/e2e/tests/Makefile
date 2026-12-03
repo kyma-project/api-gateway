@@ -55,6 +55,42 @@ e2e-test-part2: gotestsum
 
 	@echo "E2E tests part 2 completed successfully"
 
+# Runs all e2e suites in a single cluster, replacing the two-job part1+part2 matrix.
+# Requires CreateApiGatewayCR to be AlreadyExists-tolerant (see helpers/modules/apigateway.go).
+#
+# Phase 1 — 12 namespace-isolated consumer suites in parallel (APIGateway/default stays up).
+# Phase 2 — local_rate_limit_ingress alone: writes RateLimit in istio-system (shared), must
+#            not race with other packages making assertions on ingress-gateway traffic counts.
+# Phase 3 — gateway-lifecycle suites last: each deletes and/or recreates APIGateway/default;
+#            running them after all consumers ensures no suite loses its gateway mid-test.
+.PHONY: e2e-test-all-parallel
+e2e-test-all-parallel: gotestsum
+	@echo "Running all e2e tests (parallel)"
+	go clean -testcache
+	gotestsum --format testname --rerun-fails --junitfile all-parallel-tests.xml --jsonfile all-parallel-tests.json \
+		--packages "github.com/kyma-project/api-gateway/tests/e2e/tests/asterisk \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/cors \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/expose_methods_on_paths \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/request \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/validation \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/extgateway \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/extauth \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/jwt \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/no_auth \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/service \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/short_host \
+		            github.com/kyma-project/api-gateway/tests/e2e/tests/rate_limit/local_rate_limit" \
+		-- -p 12 -timeout 25m
+	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/rate_limit/local_rate_limit_ingress \
+		--format testname --rerun-fails --junitfile rate_limit-ingress-tests.xml --jsonfile rate_limit-ingress-tests.json
+	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway \
+		--format testname --rerun-fails --junitfile kyma_gateway-tests.xml --jsonfile kyma_gateway-tests.json -- -timeout 20m
+	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway_k3d \
+		--format testname --rerun-fails --junitfile kyma_gateway_k3d-tests.xml --jsonfile kyma_gateway_k3d-tests.json
+	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/deletion \
+		--format testname --rerun-fails --junitfile deletion-tests.xml --jsonfile deletion-tests.json
+	@echo "All e2e tests (parallel) completed successfully"
+
 .PHONY: e2e-test-custom-domain
 e2e-test-custom-domain: gotestsum
 	@echo "Running e2e tests for custom domain"
