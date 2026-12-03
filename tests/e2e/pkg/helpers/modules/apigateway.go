@@ -68,19 +68,26 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 
 	err = r.Create(t.Context(), icr)
 	if err != nil {
-		t.Logf("Failed to create APIGateway custom resource: %v", err)
-		return err
-	}
-
-	setup.DeclareCleanup(t, func() {
-		t.Log("Cleaning up APIGateway after the tests")
-		err := TeardownApiGatewayCR(t, options...)
-		if err != nil {
-			t.Logf("Failed to clean up APIGateway custom resource: %v", err)
+		if k8serrors.IsAlreadyExists(err) {
+			// CR already present (another suite created it concurrently or it pre-exists).
+			// Skip both create and cleanup registration so the first creator stays in
+			// charge of the lifecycle; just wait for readiness.
+			t.Log("APIGateway custom resource already exists, skipping create and cleanup registration")
 		} else {
-			t.Log("APIGateway custom resource cleaned up successfully")
+			t.Logf("Failed to create APIGateway custom resource: %v", err)
+			return err
 		}
-	})
+	} else {
+		setup.DeclareCleanup(t, func() {
+			t.Log("Cleaning up APIGateway after the tests")
+			err := TeardownApiGatewayCR(t, options...)
+			if err != nil {
+				t.Logf("Failed to clean up APIGateway custom resource: %v", err)
+			} else {
+				t.Log("APIGateway custom resource cleaned up successfully")
+			}
+		})
+	}
 
 	err = waitForAPIGatewayCRReadiness(t, r, icr)
 	if err != nil {
