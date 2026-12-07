@@ -31,7 +31,7 @@ runs:
     - name: Generate cluster name
       shell: bash
       run: echo CLUSTER_NAME=gha-$(echo $RANDOM | md5sum | head -c 6) >> $GITHUB_ENV
-    - uses: actions/setup-go@v5
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
       with:
         go-version-file: "go.mod"
     - name: Prepare gardener kubeconfig
@@ -61,15 +61,12 @@ runs:
       run: |
         "${{ github.workspace }}/hack/ci/gardener/e2e-test.sh" ${{ inputs.test_make_target }}
     - name: Check deprecations
+      shell: bash
+      env:
+        KUBECONFIG: "${{ github.workspace }}/${{ env.CLUSTER_NAME }}_kubeconfig.yaml"
       run: |
-        set -eou pipefail
-        export KUBECONFIG="${{ github.workspace }}/${{ env.CLUSTER_NAME }}_kubeconfig.yaml"
         GO111MODULE=on go install github.com/prometheus/prom2json/cmd/prom2json@v1.3.3
-        kubectl get --raw /metrics | prom2json | jq '.[] | select(.name=="apiserver_requested_deprecated_apis").metrics[].labels' > deprecations.txt
-      shell: bash
-    - name: Check that deprecations are empty
-      run: if [[ $(cat deprecations.txt | jq 'select(.resource != "endpoints" and .resource != "apirules")') ]]; then exit 1; fi # we ignore apirules as it's our deprecated resource in version v1beta1, also we ignore endpoints as Gardener makes a request to this k8s (since v1.33) deprecated resource, see: https://github.com/gardener/gardener/issues/12154
-      shell: bash
+        "${{ github.workspace }}/hack/ci/check-deprecations.sh"
     - name: Gather cluster artifacts
       shell: bash
       if: always()
@@ -93,28 +90,28 @@ runs:
       run: |
         (kubectl --kubeconfig "${GARDENER_KUBECONFIG}" get shoot "${{ env.CLUSTER_NAME }}" -o yaml || true) > cluster-artifacts/shoot.yaml
     - name: Upload cluster artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: cluster-artifacts-${{ github.job }}-${{ inputs.test_make_target }}
         path: cluster-artifacts/
         if-no-files-found: ignore
     - name: Upload test artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: test-artifacts-${{ github.job }}-${{ inputs.test_make_target }}
         path: test-artifacts/
         if-no-files-found: ignore
     - name: Upload test reports
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: test-reports-${{ github.job }}-${{ inputs.test_make_target }}
         path: tests/e2e/tests/**/*.xml
         if-no-files-found: ignore
     - name: Upload deprecation report
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: deprecation-report-${{ github.job }}-${{ inputs.test_make_target }}

@@ -58,7 +58,7 @@ Appears in:
 
 | Field | Description | Validation |
 | --- | --- | --- |
-| **enableKymaGateway** <br /> boolean | Specifies whether the default Kyma Gateway `kyma-gateway` in `kyma-system` namespace is created. | Optional |
+| **enableKymaGateway** <br /> boolean | Specifies whether the default Kyma Gateway `kyma-gateway` in `kyma-system` namespace is created. | Optional <br /> |
 | **networkPoliciesEnabled** <br /> boolean | Enables network policy reconciliation support for the API Gateway module. | Optional <br /> |
 
 ### APIGatewayStatus
@@ -72,7 +72,7 @@ Appears in:
 | --- | --- | --- |
 | **state** <br /> [State](#state) | State signifies current state of APIGateway. The possible values are `Ready`, `Processing`, `Error`, `Deleting`, `Warning`. | Enum: [Processing Deleting Ready Error Warning] <br />Required <br /> |
 | **description** <br /> string | Contains the description of the APIGateway's state. | Optional |
-| **conditions** <br /> [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) array | Contains conditions associated with the APIGateway's status. | Optional |
+| **conditions** <br /> [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) array | Contains conditions associated with the APIGateway's status. | Optional <br /> |
 
 ### State
 

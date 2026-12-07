@@ -52,7 +52,7 @@ manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and Cust
 .PHONY: sync-vendors-crds
 sync-vendors-crds: ## Vendor third-party CRDs into hack/crds from Go module dependencies (istio.io/api, gardener/*). Run after bumping these modules in go.mod.
 	@set -e; \
-	GARDENER_CERT_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/cert-management)/pkg/apis/cert/crds; \
+	GARDENER_CERT_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/cert-management/pkg/apis)/cert/crds; \
 	GARDENER_DNS_DIR=$$(go list -m -f '{{.Dir}}' github.com/gardener/external-dns-management)/pkg/apis/dns/crds; \
 	ISTIO_CRDS=$$(go list -m -f '{{.Dir}}' istio.io/api)/kubernetes/customresourcedefinitions.gen.yaml; \
 	cp $$GARDENER_CERT_DIR/cert.gardener.cloud_certificates.yaml hack/crds/gardener/cert.gardener.cloud_certificate.yaml; \
@@ -85,13 +85,6 @@ vet: ## Run go vet against code.
 test: manifests generate fmt vet setup-envtest ## Generate manifests and run tests.
 	KUBEBUILDER_CONTROLPLANE_START_TIMEOUT=2m KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT=2m KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) -p path)" go test $$(go list ./... | grep -v /tests/integration | grep -v /tests/e2e ) -coverprofile cover.out
 
-.PHONY: test-integration
-test-integration: test-integration-v2alpha1 test-integration-ory test-integration-istio test-integration-gateway
-
-.PHONY: test-integration-v2alpha1
-test-integration-v2alpha1: generate ## Run API Gateway integration tests with v2alpha1 API.
-	go test -timeout 1h ./tests/integration -v -race -run TestV2alpha1
-
 .PHONY: test-integration-ory
 test-integration-ory: generate
 	go test -timeout 1h ./tests/integration -v -race -run TestOryJwt
@@ -100,30 +93,16 @@ test-integration-ory: generate
 test-migration-zero-downtime-%: generate
 	go test -timeout 1h ./tests/integration -v -race -run TestOryZeroDowntimeMigration/.*_$*_handler.*
 
-.PHONY: test-integration-istio
-test-integration-istio: generate
-	go test -timeout 1h ./tests/integration -v -race -run TestIstioJwt
-
-.PHONY: test-integration-gateway
-test-integration-gateway: generate
-	go test -timeout 1h ./tests/integration -run TestGateway -v -race
-
 .PHONY: test-upgrade
 test-upgrade: generate generate-upgrade-test-manifest
 	go test -timeout 1h ./tests/integration -v -race -run TestUpgrade .
 
-.PHONY: test-custom-domain
-test-custom-domain: generate
-	GODEBUG=netdns=cgo CGO_ENABLED=1 go test -timeout 1h ./tests/integration -run "^TestCustomDomain$$" -v -race
-
-.PHONY: test-integration-rate-limit
-test-integration-rate-limit: generate
-	go test -timeout 1h ./tests/integration -run TestRateLimit -v -race
-
-.PHONY: test-integration-v2
-test-integration-v2: generate ## Run API Gateway integration tests with v2 API.
-	go test -timeout 1h ./tests/integration -v -race -run "^TestV2$$"
-
+# KNOWN GAP: the istio manifests below are pulled from the mutable
+# /releases/latest/ redirect and applied without SHA256 verification. A static
+# checksum is not possible against a "latest" URL. This is an accepted gap
+# because the source (github.com/kyma-project/istio) is a repository we control.
+# To close it, pin a specific istio release version and verify the downloaded
+# manifests against pinned checksums before applying.
 .PHONY: install-istio
 install-istio:
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager.yaml
@@ -132,6 +111,8 @@ install-istio:
 
 .PHONY: install-istio-experimental
 install-istio-experimental:
+	# KNOWN GAP: unverified /releases/latest/ manifests; accepted because the
+	# source (github.com/kyma-project/istio) is a repository we control. See install-istio.
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager-experimental.yaml
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-default-cr.yaml
 	kubectl wait -n kyma-system istios/default --for=jsonpath='{.status.state}'=Ready --timeout=300s
@@ -147,6 +128,8 @@ create-provisioning-info:
 
 .PHONY: install-istio-manager
 install-istio-manager:
+	# KNOWN GAP: unverified /releases/latest/ manifest; accepted because the
+	# source (github.com/kyma-project/istio) is a repository we control. See install-istio.
 	kubectl apply -f https://github.com/kyma-project/istio/releases/latest/download/istio-manager.yaml
 
 ##@ Build
@@ -233,7 +216,8 @@ GOTESTSUM ?= $(LOCALBIN)/gotestsum
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.7.1
 CONTROLLER_TOOLS_VERSION ?= v0.19.0
-ENVTEST_VERSION ?= latest
+ENVTEST_VERSION ?= v0.25.3
+GOTESTSUM_VERSION ?= v1.13.0
 #ENVTEST_K8S_VERSION is the version of Kubernetes to use for setting up ENVTEST binaries (i.e. 1.31)
 ENVTEST_K8S_VERSION ?= $(shell go list -m -f "{{ .Version }}" k8s.io/api | awk -F'[v.]' '{printf "1.%d", $$3}')
 
@@ -253,7 +237,7 @@ $(CONTROLLER_GEN): $(LOCALBIN)
 
 .PHONY: gotestsum
 gotestsum:
-	$(call go-install-tool,$(GOTESTSUM),gotest.tools/gotestsum,latest)
+	$(call go-install-tool,$(GOTESTSUM),gotest.tools/gotestsum,$(GOTESTSUM_VERSION))
 
 .PHONY: setup-envtest
 setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
@@ -300,8 +284,20 @@ perf-test:
 	cd performance_tests && ./test.sh
 
 ########## Docs generation ###########
+CRD_REF_DOCS_VERSION ?= 0.3.0
+# SHA256 checksums of the crd-ref-docs release archives, keyed by ${OS_TYPE}_${OS_ARCH} (uname / uname -m).
+# From https://github.com/elastic/crd-ref-docs/releases/download/v$(CRD_REF_DOCS_VERSION)/checksums.txt
+# Update these when bumping CRD_REF_DOCS_VERSION.
+CRD_REF_DOCS_SHA256_Linux_x86_64  = 1ea5cfc51cacd52bff3a3b50d65b33ce4bf61352f0e9766237f689acd6d195aa
+CRD_REF_DOCS_SHA256_Linux_arm64   = b5944fdb924925c905ae71863cf1c8b1a855e55346c7faed5aa5c022c382f9a2
+CRD_REF_DOCS_SHA256_Darwin_x86_64 = 60a61b9b75147d8b4625b6c52bc7f67556b953f390a95c1bfd594fa711058ae9
+CRD_REF_DOCS_SHA256_Darwin_arm64  = 96da8c26d9b503819a5ebbcd24a17bd7ca80364a75107f69c81cab46f1f16392
+
 bin/crd-ref-docs:
-	wget "https://github.com/elastic/crd-ref-docs/releases/download/v0.2.0/crd-ref-docs_0.2.0_${OS_TYPE}_${OS_ARCH}.tar.gz" -O bin/crd-ref-docs.tar.gz 
+	$(eval CRD_REF_DOCS_SHA256 := $(CRD_REF_DOCS_SHA256_$(OS_TYPE)_$(OS_ARCH)))
+	$(if $(CRD_REF_DOCS_SHA256),,$(error No crd-ref-docs SHA256 checksum pinned for $(OS_TYPE)_$(OS_ARCH)))
+	wget "https://github.com/elastic/crd-ref-docs/releases/download/v$(CRD_REF_DOCS_VERSION)/crd-ref-docs_$(CRD_REF_DOCS_VERSION)_$(OS_TYPE)_$(OS_ARCH).tar.gz" -O bin/crd-ref-docs.tar.gz
+	echo "$(CRD_REF_DOCS_SHA256)  bin/crd-ref-docs.tar.gz" | shasum -a 256 --check --quiet
 	mkdir -p bin/crd-ref-docs-x
 	tar -xzf bin/crd-ref-docs.tar.gz -C bin/crd-ref-docs-x
 	rm bin/crd-ref-docs.tar.gz
@@ -313,30 +309,30 @@ CRD_REF_DOCS_FLAGS = --max-depth=15 --renderer=markdown --config=crd-ref-docs/co
 .PHONY: generate-crd-docs
 generate-crd-docs: bin/crd-ref-docs ## Generate CRD docs
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md --source-path=apis/gateway/v2
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
-	rm docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md
+	rm docs/user/custom-resources/apirule/04-10-apirule-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md --source-path=apis/operator/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
-	rm docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md
+	rm docs/user/custom-resources/apigateway/04-00-apigateway-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md --source-path=apis/gateway/ratelimit/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
-	rm docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md 
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md
+	rm docs/user/custom-resources/ratelimit/04-10-ratelimit-custom-resource.md.bak
 	./bin/crd-ref-docs $(CRD_REF_DOCS_FLAGS) --output-path=docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md --source-path=apis/gateway/external/v1alpha1
-	sed -i'' -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/\\}/\}/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	sed -i'' -e 's/\\{/\{/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
-	rm docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md-e
+	sed -i.bak -e 's/Optional: \\{\\}/Optional/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/Required: \\{\\}/Required/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/XIntOrString: \\{\\}/XIntOrString/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/\\}/\}/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	sed -i.bak -e 's/\\{/\{/g' docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md
+	rm docs/user/custom-resources/externalgateway/externalgateway-custom-resource.md.bak

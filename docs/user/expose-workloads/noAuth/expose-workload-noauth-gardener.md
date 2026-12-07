@@ -27,7 +27,7 @@ To expose a workload without authentication, create an APIRule with `noAuth: tru
   > Because the default Kyma domain is a wildcard domain, which uses a simple TLS Gateway, it is recommended that you set up your custom domain for use in a production environment. For more information, see [Getting Started with Istio Gateways](../../istio-gateways/README.md).
 
   > [!TIP]
-  > To find the default domain of your Kyma cluster, run `kubectl get gateway -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'`.
+  > To find the default domain of your Kyma cluster, run `kubectl get gateways.networking.istio.io -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'`.
 
 ## Procedure
 
@@ -96,7 +96,7 @@ If successful, the calls return the `200 OK` response code.
 Choose one of the following methods to create an APIRule that exposes a sample HTTPBin Deployment. You can either follow the example using the Kyma dashboard or the one using kubectl.
 
 <!-- tabs:start -->
-#### Kyma Dashboard
+#### **Kyma Dashboard**
 
 1. Go to **Namespaces** and create a namespace with enabled Istio sidecar proxy injection.
 2. Select **+ Upload YAML**, paste the following cofiguration and upload it.
@@ -173,7 +173,7 @@ Choose one of the following methods to create an APIRule that exposes a sample H
   
     If successful, the calls return the `200 OK` response code.
 
-#### Kubectl
+#### **Kubectl**
 
 1. Create a namespace with enabled Istio sidecar proxy injection.
 
@@ -298,3 +298,5 @@ Choose one of the following methods to create an APIRule that exposes a sample H
     ```
   
     If successful, the calls return the `200 OK` response code.
+
+<!-- tabs:end -->
