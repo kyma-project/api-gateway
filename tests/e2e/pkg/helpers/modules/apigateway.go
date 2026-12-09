@@ -66,17 +66,15 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 		return err
 	}
 
-	err = r.Create(t.Context(), icr)
+	created, err := createOrReuseAPIGatewayCR(t, r, icr)
 	if err != nil {
-		if k8serrors.IsAlreadyExists(err) {
-			// CR already present (another suite created it concurrently or it pre-exists).
-			// Skip both create and cleanup registration so the first creator stays in
-			// charge of the lifecycle; just wait for readiness.
-			t.Log("APIGateway custom resource already exists, skipping create and cleanup registration")
-		} else {
-			t.Logf("Failed to create APIGateway custom resource: %v", err)
-			return err
-		}
+		t.Logf("Failed to create APIGateway custom resource: %v", err)
+		return err
+	}
+	if !created {
+		// CR already present (pre-created for a shared cluster, or created by a concurrent
+		// suite). Skip cleanup registration so this suite never deletes a CR it does not own.
+		t.Log("APIGateway custom resource already exists, skipping create and cleanup registration")
 	} else {
 		setup.DeclareCleanup(t, func() {
 			t.Log("Cleaning up APIGateway after the tests")
@@ -97,6 +95,40 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 
 	t.Log("APIGateway custom resource created successfully")
 	return nil
+}
+
+// createOrReuseAPIGatewayCR creates the APIGateway CR and reports whether this call created it.
+// An existing CR is reused, except when it is being deleted: a terminating CR never becomes
+// Ready again, so wait for the deletion to finish and create a fresh one.
+func createOrReuseAPIGatewayCR(t *testing.T, r *resources.Resources, icr *v1alpha1.APIGateway) (bool, error) {
+	t.Helper()
+	err := r.Create(t.Context(), icr)
+	if err == nil {
+		return true, nil
+	}
+	if !k8serrors.IsAlreadyExists(err) {
+		return false, err
+	}
+
+	existing := &v1alpha1.APIGateway{}
+	if err := r.Get(t.Context(), icr.GetName(), icr.GetNamespace(), existing); err != nil {
+		if k8serrors.IsNotFound(err) {
+			// Deleted between Create and Get; retry the create.
+			return createOrReuseAPIGatewayCR(t, r, icr)
+		}
+		return false, err
+	}
+	if existing.GetDeletionTimestamp() == nil {
+		return false, nil
+	}
+
+	t.Log("Existing APIGateway custom resource is being deleted, waiting before recreating it")
+	if err := waitForAPIGatewayCRDeletion(t, r, existing); err != nil {
+		return false, err
+	}
+	// The API server rejects Create when resourceVersion is set.
+	icr.SetResourceVersion("")
+	return createOrReuseAPIGatewayCR(t, r, icr)
 }
 
 func waitForAPIGatewayCRReadiness(t *testing.T, r *resources.Resources, apiGateway *v1alpha1.APIGateway) error {

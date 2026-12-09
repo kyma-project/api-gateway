@@ -55,19 +55,18 @@ e2e-test-part2: gotestsum
 
 	@echo "E2E tests part 2 completed successfully"
 
-# Runs all e2e suites in a single cluster, replacing the two-job part1+part2 matrix.
-# Requires CreateApiGatewayCR to be AlreadyExists-tolerant (see helpers/modules/apigateway.go).
-#
-# Phase 1 — 12 namespace-isolated consumer suites in parallel (APIGateway/default stays up).
-# Phase 2 — local_rate_limit_ingress alone: writes RateLimit in istio-system (shared), must
-#            not race with other packages making assertions on ingress-gateway traffic counts.
-# Phase 3 — gateway-lifecycle suites last: each deletes and/or recreates APIGateway/default;
-#            running them after all consumers ensures no suite loses its gateway mid-test.
-.PHONY: e2e-test-all-parallel
-e2e-test-all-parallel: gotestsum
-	@echo "Running all e2e tests (parallel)"
+# Namespace-isolated suites, run in parallel on one cluster.
+# APIGateway/default is created up front so every suite sees AlreadyExists, registers no
+# cleanup, and none of them deletes the CR while the others still depend on it.
+# local_rate_limit_ingress runs afterwards on its own: it writes RateLimit in istio-system,
+# which affects the shared ingress gateway used by the parallel suites.
+.PHONY: e2e-test-parallel
+e2e-test-parallel: gotestsum
+	@echo "Running parallel e2e tests"
 	go clean -testcache
-	gotestsum --format testname --rerun-fails --junitfile all-parallel-tests.xml --jsonfile all-parallel-tests.json \
+	kubectl apply -f ../pkg/helpers/modules/operator_v1alpha1_apigateway.yaml
+	kubectl wait apigateways/default --for=jsonpath='{.status.state}'=Ready --timeout=300s
+	gotestsum --format testname --rerun-fails --junitfile parallel-tests.xml --jsonfile parallel-tests.json \
 		--packages "github.com/kyma-project/api-gateway/tests/e2e/tests/asterisk \
 		            github.com/kyma-project/api-gateway/tests/e2e/tests/cors \
 		            github.com/kyma-project/api-gateway/tests/e2e/tests/expose_methods_on_paths \
@@ -83,13 +82,21 @@ e2e-test-all-parallel: gotestsum
 		-- -p 12 -timeout 25m
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/rate_limit/local_rate_limit_ingress \
 		--format testname --rerun-fails --junitfile rate_limit-ingress-tests.xml --jsonfile rate_limit-ingress-tests.json
+	@echo "Parallel e2e tests completed successfully"
+
+# Gateway lifecycle suites: each creates, deletes or mutates APIGateway/default, so they run
+# serially, on a cluster separate from e2e-test-parallel.
+.PHONY: e2e-test-gateway
+e2e-test-gateway: gotestsum
+	@echo "Running gateway lifecycle e2e tests"
+	go clean -testcache
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway \
 		--format testname --rerun-fails --junitfile kyma_gateway-tests.xml --jsonfile kyma_gateway-tests.json -- -timeout 20m
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway_k3d \
 		--format testname --rerun-fails --junitfile kyma_gateway_k3d-tests.xml --jsonfile kyma_gateway_k3d-tests.json
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/deletion \
 		--format testname --rerun-fails --junitfile deletion-tests.xml --jsonfile deletion-tests.json
-	@echo "All e2e tests (parallel) completed successfully"
+	@echo "Gateway lifecycle e2e tests completed successfully"
 
 .PHONY: e2e-test-custom-domain
 e2e-test-custom-domain: gotestsum
