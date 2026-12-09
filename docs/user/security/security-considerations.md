@@ -1,6 +1,6 @@
-# Security Considerations when using the API Gateway module
+# Security Considerations
 
-The API Gateway module supports several cross-namespace and certificate-handling features that when misunderstood or misconfigured, these features can allow for unintended access of different resources. This document describes each scenario and how to use it safely.
+The API Gateway module supports several cross-namespace and certificate-handling features. When misconfigured, these features can allow unintended access to your resources. This document explains the risks and provides guidance on how to use these capabilities safely.
 
 ## Cross-Namespace Service Exposure
 
@@ -8,22 +8,22 @@ An APIRule can expose a Service that lives in a namespace different from the API
 
 ### Risk
 
-Anyone with permission to create or edit APIRules in one namespace can expose a Service in another namespace, as long as the target Service exists. This means APIRule write access in a single namespace is effectively permission to publish Services across namespace boundaries. A compromised or overly permissive namespace can be used to expose internal workloads that were never intended to be reachable from outside.
+Anyone with permission to create or edit APIRules in one namespace can expose a Service in another namespace, as long as the target Service exists. This means that granting APIRule write access in one namespace effectively grants permission to expose Services across namespace boundaries. If such a namespace is compromised or APIRule write access within it is granted too broadly, APIRules in that namespace can be used to expose internal workloads that weren't intended to be externally accessible.
 
 ### How to Avoid Misuse
 
-- Scope APIRule RBAC narrowly. Grant `create`/`update`/`patch` on APIRules only in namespaces where exposure is expected, and only to trusted principals.
+- Scope APIRule RBAC narrowly. Grant permission to create or modify APIRules (`create`, `update`, and `patch`) only in namespaces where exposure is expected and only to trusted principals.
 - Treat APIRule write access as equivalent to Service-exposure authority for the whole cluster, not just the local namespace.
 - Audit APIRules for `service.namespace` values that point outside the APIRule's own namespace, and confirm each is intentional.
 - Do not place APIRule-writing workloads and sensitive internal Services under the same lax RBAC policy.
 
 ## Cross-Namespace Gateway Reference
 
-An APIRule references a Gateway using the `namespace/gateway` format in **spec.gateway**. Because the namespace is part of the reference, an APIRule can bind to a Gateway in a different namespace. For more information, see [APIRule Custom Resource](../custom-resources/apirule/04-10-apirule-custom-resource.md).
+An APIRule references a Gateway using the `namespace/gateway` format in the **spec.gateway** field. This reference can point to a Gateway in the same namespace as the APIRule or in another namespace. For more information, see [APIRule Custom Resource](../custom-resources/apirule/04-10-apirule-custom-resource.md).
 
 ### Risk
 
-An APIRule author can attach a route to any Gateway they can name, including shared or privileged Gateways in other namespaces (for example, a central ingress Gateway). This lets a workload publish itself on a hostname or TLS configuration owned by another team, and can lead to host or route collisions on a shared Gateway.
+Anyone with permission to create or edit APIRules can attach routes to any Gateway they can name, including shared or privileged Gateways (for example, a central ingress Gateway). This allows workloads to be exposed using a hostname or TLS configuration owned by another team, potentially leading to host or route collisions on a shared Gateway.
 
 ### How to Avoid Misuse
 
@@ -33,7 +33,7 @@ An APIRule author can attach a route to any Gateway they can name, including sha
 
 ## Cross-Namespace CA Secret Reference (ExternalGateway)
 
-The ExternalGateway **caSecretRef** references the Secret holding the CA certificate used to validate client certificates during the mTLS handshake. If the namespace is not specified, it defaults to the ExternalGateway's own namespace; if it is specified, the Secret may live in another namespace. For more information, see [ExternalGateway Custom Resource](../custom-resources/externalgateway/externalgateway-custom-resource.md).
+The ExternalGateway **caSecretRef** references the Secret holding the CA certificate used to validate client certificates during the mTLS handshake. If the namespace is not specified, it defaults to the ExternalGateway's own namespace. Specifying a namespace allows the reference to point to a Secret in any namespace. For more information, see [ExternalGateway Custom Resource](../custom-resources/externalgateway/externalgateway-custom-resource.md).
 
 ### Risk
 
@@ -47,7 +47,7 @@ In effect, ExternalGateway write access grants indirect read access to Secrets a
 
 ### How to Avoid Misuse
 
-- Treat `create`/`update`/`patch` on ExternalGateway as a cluster-level privilege. Grant it only to trusted cluster operators, never to namespace-scoped tenants.
+- Treat permission to perform `create`, `update`, or `patch` operations on ExternalGateways as a cluster-level privilege. Grant it only to trusted cluster operators, never to namespace-scoped tenants.
 - Enforce same-namespace references with an admission policy, for example a ValidatingAdmissionPolicy that rejects an ExternalGateway whose `spec.caSecretRef.namespace` is set and differs from `metadata.namespace`.
 - Omit `caSecretRef.namespace` so the Secret resolves to the ExternalGateway's own namespace, and keep the ExternalGateway and its CA Secret under the same ownership.
 - Keep only the CA certificate in the referenced Secret, under the `ca.crt` key, and restrict write access to that Secret to trusted operators.
