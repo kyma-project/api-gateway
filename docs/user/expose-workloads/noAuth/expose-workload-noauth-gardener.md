@@ -1,3 +1,4 @@
+<!-- loio: 8b4897185c5949a6aae4ec15e0223408 -->
 # Expose a Workload with noAuth in SAP BTP, Kyma Runtime
 
 Learn how to expose an unsecured instance of the HTTPBin Service using the `noAuth` access strategy and call its endpoints.
@@ -95,7 +96,7 @@ If successful, the calls return the `200 OK` response code.
 Choose one of the following methods to create an APIRule that exposes a sample HTTPBin Deployment. You can either follow the example using the Kyma dashboard or the one using kubectl.
 
 <!-- tabs:start -->
-#### Kyma Dashboard
+#### **Kyma Dashboard**
 
 1. Go to **Namespaces** and create a namespace with enabled Istio sidecar proxy injection.
 2. Select **+ Upload YAML**, paste the following cofiguration and upload it.
@@ -172,7 +173,7 @@ Choose one of the following methods to create an APIRule that exposes a sample H
   
     If successful, the calls return the `200 OK` response code.
 
-#### Kubectl
+#### **Kubectl**
 
 1. Create a namespace with enabled Istio sidecar proxy injection.
 
@@ -297,3 +298,5 @@ Choose one of the following methods to create an APIRule that exposes a sample H
     ```
   
     If successful, the calls return the `200 OK` response code.
+
+<!-- tabs:end -->

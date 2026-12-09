@@ -69,8 +69,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Update Dependabot
+        env:
+          MAINTAINED_RELEASE_BRANCHES_COUNT: ${{ vars.MAINTAINED_RELEASE_BRANCHES_COUNT }}
         run: |
-          "${{ github.workspace }}/hack/ci/update-release-in-dependabot.sh"
+          "${{ github.workspace }}/hack/ci/generate-dependabot-config.sh"
 
       - name: Increment MINOR_VERSION
         env:
