@@ -159,13 +159,22 @@ jobs:
         test_make_target: [ "test-integration-ory", "test-integration-istio", "test-integration-v2alpha1", "test-integration-gateway", "test-integration-rate-limit", "test-integration-v2" ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/e2e-test-k3d
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_make_target: ${{ matrix.test_make_target }}
           k3d_configuration: 'default'
@@ -201,17 +210,27 @@ jobs:
         test_make_target: [ "test-integration-ory", "test-integration-istio", "test-integration-v2alpha1", "test-integration-gateway", "test-integration-rate-limit", "test-integration-v2" ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            gardener-token:sap-se-cx-kyma-goat/GARDENER_TOKEN
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_secret: ${{ steps.secrets.outputs.gardener-token }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
           gardener_configuration: aws-ipv4
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_make_target: ${{ matrix.test_make_target }}
 
@@ -254,17 +273,27 @@ jobs:
         handler: [ "no_auth", "allow", "noop", "jwt", "oauth2_introspection" ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            gardener-token:sap-se-cx-kyma-goat/GARDENER_TOKEN
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_secret: ${{ steps.secrets.outputs.gardener-token }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
           gardener_configuration: aws-ipv4
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_make_target: test-migration-zero-downtime-${{ matrix.handler }}
 
@@ -286,13 +315,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/upgrade-test-k3d
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           k3d_configuration: 'default'
           test_make_target: 'test-upgrade'
@@ -313,17 +351,27 @@ jobs:
     needs: [ get-image ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            gardener-token:sap-se-cx-kyma-goat/GARDENER_TOKEN
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_secret: ${{ steps.secrets.outputs.gardener-token }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
           gardener_configuration: gcp-ipv4
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_custom_domain: ${{ vars.TEST_CUSTOM_DOMAIN }}
           test_make_target: 'test-custom-domain'
@@ -337,17 +385,27 @@ jobs:
     needs: [ get-image ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            gardener-token:sap-se-cx-kyma-goat/GARDENER_TOKEN
+            client-secret:sap-se-cx-kyma-goat/CLIENT_SECRET
       - uses: ./.github/actions/e2e-test-gardener
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APIRULE_V1_TEST_SIGNATURE_BASE64: ${{ vars.APIRULE_V1_TEST_SIGNATURE_BASE64 }}
         with:
           manager_image: ${{ needs.get-image.outputs.image }}
-          gardener_secret: ${{ secrets.GARDENER_TOKEN }}
+          gardener_secret: ${{ steps.secrets.outputs.gardener-token }}
           gardener_project_name: ${{ vars.GARDENER_PROJECT_NAME }}
           gardener_configuration: aws-ipv4
           test_client_id: ${{ vars.CLIENT_ID }}
-          test_client_secret: ${{ secrets.CLIENT_SECRET }}
+          test_client_secret: ${{ steps.secrets.outputs.client-secret }}
           test_oidc_well_known_url: "${{ vars.OIDC_ISSUER_URL }}/.well-known/openid-configuration"
           test_custom_domain: ${{ vars.TEST_CUSTOM_DOMAIN }}
           test_make_target: 'test-custom-domain'
@@ -440,10 +498,19 @@ jobs:
     runs-on: ubuntu-latest
     needs: [ check-prerequisites, publish-release, upload-release-report, notify-sbom ]
     steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_GH_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_GH_SERVICE_ACCOUNT }}
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 #v3
+        with:
+          secrets: |-
+            slack-release-webhook:sap-se-cx-kyma-goat/SLACK_RELEASE_WEBHOOK
       - name: Notify
         uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
         with:
-          webhook: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
+          webhook: ${{ steps.secrets.outputs.slack-release-webhook }}
           webhook-type: webhook-trigger
           payload-templated: true
           payload: |
