@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"net"
 	"net/url"
 	"slices"
@@ -70,18 +71,18 @@ func WaitForHost(t *testing.T, ctx context.Context, host string, networks []stri
 			addrs, err := net.DefaultResolver.LookupIP(ctx, ipNet, host)
 			if err != nil {
 				lastErr = err
-				t.Logf("dnswait: %s lookup for %q attempt %d failed: %v", ipNet, host, attempt, err)
+				tlog.Logf(t, "dnswait: %s lookup for %q attempt %d failed: %v", ipNet, host, attempt, err)
 				previous = nil
 				return false, nil
 			}
 			if len(addrs) == 0 {
 				lastErr = fmt.Errorf("no %s addresses", ipNet)
-				t.Logf("dnswait: %s lookup for %q attempt %d returned no addresses", ipNet, host, attempt)
+				tlog.Logf(t, "dnswait: %s lookup for %q attempt %d returned no addresses", ipNet, host, attempt)
 				previous = nil
 				return false, nil
 			}
 			current := normaliseAddrs(addrs)
-			t.Logf("dnswait: %s lookup for %q attempt %d returned %d addr(s): %v", ipNet, host, attempt, len(current), current)
+			tlog.Logf(t, "dnswait: %s lookup for %q attempt %d returned %d addr(s): %v", ipNet, host, attempt, len(current), current)
 			if previous != nil && slices.Equal(previous, current) {
 				return true, nil
 			}
@@ -142,7 +143,7 @@ func WaitForURL(t *testing.T, dialURL string) {
 	ctx, cancel := context.WithTimeout(context.Background(), urlWaitTimeout)
 	defer cancel()
 	if err := WaitForHost(t, ctx, host, ipfamily.From().DialNetworks()); err != nil {
-		t.Logf("DNS wait for %q did not stabilise: %v (proceeding to dial anyway)", host, err)
+		tlog.Logf(t, "DNS wait for %q did not stabilise: %v (proceeding to dial anyway)", host, err)
 	}
 }
 

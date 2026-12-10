@@ -3,6 +3,7 @@ package httpincluster
 import (
 	"bytes"
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"net/http"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func RunRequestFromInsideCluster(t *testing.T, namespace string, url string, opt
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Could not create resources client: err=%s", err)
+		tlog.Logf(t, "Could not create resources client: err=%s", err)
 		return "", "", err
 	}
 
@@ -61,16 +62,16 @@ func RunRequestFromInsideCluster(t *testing.T, namespace string, url string, opt
 		},
 	}
 
-	t.Logf("Creating curl pod: %s", curlPodName)
+	tlog.Logf(t, "Creating curl pod: %s", curlPodName)
 	err = r.Create(t.Context(), &pod)
 	if err != nil {
 		return "", "", err
 	}
 	setup.DeclareCleanup(t, func() {
-		t.Log("Deleting pod: ", pod.Name)
+		tlog.Log(t, "Deleting pod: ", pod.Name)
 		err := r.Delete(setup.GetCleanupContext(), &pod)
 		if err != nil {
-			t.Logf("Failed to delete pod %s: %v", pod.Name, err)
+			tlog.Logf(t, "Failed to delete pod %s: %v", pod.Name, err)
 		}
 	})
 	err = wait.For(conditions.New(r).PodRunning(&pod))
@@ -84,8 +85,8 @@ func RunRequestFromInsideCluster(t *testing.T, namespace string, url string, opt
 	err = r.ExecInPod(t.Context(), pod.GetNamespace(), pod.GetName(), containerName, cmd, &stdout, &stderr)
 	stdOutStr := strings.TrimSpace(stdout.String())
 	stdErrStr := strings.TrimSpace(stderr.String())
-	t.Logf("[%s] stdout: %v", curlPodName, stdOutStr)
-	t.Logf("[%s] stderr: %v", curlPodName, stdErrStr)
+	tlog.Logf(t, "[%s] stdout: %v", curlPodName, stdOutStr)
+	tlog.Logf(t, "[%s] stderr: %v", curlPodName, stdErrStr)
 
 	return stdOutStr, stdErrStr, err
 }

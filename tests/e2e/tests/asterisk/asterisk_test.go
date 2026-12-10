@@ -34,6 +34,7 @@ func TestAPIRuleAsterisk(t *testing.T) {
 	require.NoError(t, err, "Failed to get domain from kyma-gateway")
 
 	t.Run("APIRule exposing service using asterisk in paths", func(t *testing.T) {
+		t.Parallel()
 		testBackground, err := testsetup.SetupRandomNamespaceWithHttpbin(t, testsetup.WithPrefix("asterisk"))
 		require.NoError(t, err, "Failed to setup test background with httpbin")
 
@@ -82,6 +83,7 @@ func TestAPIRuleAsterisk(t *testing.T) {
 	})
 
 	t.Run("APIRule with wildcard host sets X-Forwarded-Host to actual hostname", func(t *testing.T) {
+		t.Parallel()
 		testBackground, err := testsetup.SetupRandomNamespaceWithHttpbin(t, testsetup.WithPrefix("wildcard"))
 		require.NoError(t, err, "Failed to setup test background with httpbin")
 

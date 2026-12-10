@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"log"
 	"os"
 	"path"
@@ -66,7 +67,7 @@ func DumpClusterResources(t *testing.T) {
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Could not create resources client: err=%s", err)
+		tlog.Logf(t, "Could not create resources client: err=%s", err)
 		return
 	}
 	discoClient, err := discovery.NewDiscoveryClientForConfig(r.GetConfig())
@@ -75,23 +76,23 @@ func DumpClusterResources(t *testing.T) {
 	}
 	serverPreferredResources, err := discovery.ServerPreferredResources(discoClient)
 	if err != nil {
-		t.Logf("Could not get server preferred resources: err=%s", err)
+		tlog.Logf(t, "Could not get server preferred resources: err=%s", err)
 		return
 	}
 
-	t.Logf("Found %d server preferred resources", len(serverPreferredResources))
-	t.Logf("Dumping all cluster resources to %s", dumpPath)
+	tlog.Logf(t, "Found %d server preferred resources", len(serverPreferredResources))
+	tlog.Logf(t, "Dumping all cluster resources to %s", dumpPath)
 	for _, serverPreferredResource := range serverPreferredResources {
 		for _, apiResource := range serverPreferredResource.APIResources {
 			resourceName := apiResource.Name
 			if deprecated, reason := isKnownDeprecated(serverPreferredResource.GroupVersion, resourceName); deprecated {
-				t.Logf("Skipping deprecated resource %s/%s: %s", serverPreferredResource.GroupVersion, resourceName, reason)
+				tlog.Logf(t, "Skipping deprecated resource %s/%s: %s", serverPreferredResource.GroupVersion, resourceName, reason)
 				continue
 			}
 			var unstructuredList = &unstructured.UnstructuredList{}
 			groupVersion, err := schema.ParseGroupVersion(serverPreferredResource.GroupVersion)
 			if err != nil {
-				t.Logf("Could not parse group version: err=%s", err)
+				tlog.Logf(t, "Could not parse group version: err=%s", err)
 				continue
 			}
 			unstructuredList.SetGroupVersionKind(schema.GroupVersionKind{
@@ -101,33 +102,33 @@ func DumpClusterResources(t *testing.T) {
 			})
 			err = r.List(context.Background(), unstructuredList)
 			if err != nil {
-				t.Logf("Could not list resources for CRD %s: err=%s", resourceName, err)
+				tlog.Logf(t, "Could not list resources for CRD %s: err=%s", resourceName, err)
 				continue
 			}
 			fileName := path.Join(dumpPath, resourceName)
 			if dir != nil {
-				t.Logf("Could not create log directory: err=%s", dir)
+				tlog.Logf(t, "Could not create log directory: err=%s", dir)
 				continue
 			}
 			fileHandle, err := os.OpenFile(fileName, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 			if err != nil {
-				t.Logf("Could not open log file: err=%s", err)
+				tlog.Logf(t, "Could not open log file: err=%s", err)
 				continue
 			}
 			resourceYaml, err := yaml.Marshal(unstructuredList)
 			if err != nil {
-				t.Logf("Could not marshal resource to JSON: err=%s", err)
+				tlog.Logf(t, "Could not marshal resource to JSON: err=%s", err)
 				continue
 			}
 			_, err = fileHandle.WriteString(string(resourceYaml))
 			if err != nil {
-				t.Logf("Could not write to log file: err=%s", err)
+				tlog.Logf(t, "Could not write to log file: err=%s", err)
 				continue
 			}
 
 			err = fileHandle.Close()
 			if err != nil {
-				t.Logf("Could not close log file: err=%s", err)
+				tlog.Logf(t, "Could not close log file: err=%s", err)
 			}
 		}
 	}
@@ -140,25 +141,25 @@ func storeLogsFromAllPods(t *testing.T, basePath string) {
 	}
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Could not create resources client: err=%s", err)
+		tlog.Logf(t, "Could not create resources client: err=%s", err)
 		return
 	}
 	podList := &corev1.PodList{}
 	err = r.List(context.Background(), podList)
 	if err != nil {
-		t.Logf("Could not list pods: err=%s", err)
+		tlog.Logf(t, "Could not list pods: err=%s", err)
 		return
 	}
 	p := path.Join(basePath, artifacts.TestRunTimestamp(), artifacts.SanitizePathComponent(t.Name()), podLogsDir)
 	err = os.MkdirAll(p, 0o755)
 	if err != nil {
-		t.Logf("Could not create log directory: err=%s", err)
+		tlog.Logf(t, "Could not create log directory: err=%s", err)
 		return
 	}
 	for _, pod := range podList.Items {
 		err := storeLogsFromPodToFile(t, basePath, pod.Namespace, pod.Name)
 		if err != nil {
-			t.Logf("Could not get logs from pod %s in namespace %s: err=%s", pod.Name, pod.Namespace, err)
+			tlog.Logf(t, "Could not get logs from pod %s in namespace %s: err=%s", pod.Name, pod.Namespace, err)
 		}
 	}
 }
@@ -168,12 +169,12 @@ func storeLogsFromPodToFile(t *testing.T, basePath, namespace, podName string) e
 
 	clientSet, err := client.GetClientSet(t)
 	if err != nil {
-		t.Logf("Could not get client set: err=%s", err)
+		tlog.Logf(t, "Could not get client set: err=%s", err)
 		return err
 	}
 	pod, err := clientSet.CoreV1().Pods(namespace).Get(context.Background(), podName, metav1.GetOptions{})
 	if err != nil {
-		t.Logf("Could not get pod: err=%s", err)
+		tlog.Logf(t, "Could not get pod: err=%s", err)
 		return err
 	}
 	for _, container := range pod.Spec.Containers {
@@ -182,34 +183,34 @@ func storeLogsFromPodToFile(t *testing.T, basePath, namespace, podName string) e
 			Container:  container.Name,
 		}).Stream(context.Background())
 		if err != nil {
-			t.Logf("Could not get logs stream: err=%s", err)
+			tlog.Logf(t, "Could not get logs stream: err=%s", err)
 			return err
 		}
 		buf := new(bytes.Buffer)
 		_, err = buf.ReadFrom(logsStream)
 		if err != nil {
-			t.Logf("Could not read logs stream: err=%s", err)
+			tlog.Logf(t, "Could not read logs stream: err=%s", err)
 			return err
 		}
 
 		fileName := path.Join(basePath, artifacts.TestRunTimestamp(), artifacts.SanitizePathComponent(t.Name()), podLogsDir, fmt.Sprintf(podLogFileName, podName, container.Name, namespace))
 		fileHandle, err := os.OpenFile(fileName, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
-			t.Logf("Could not open log file: err=%s", err)
+			tlog.Logf(t, "Could not open log file: err=%s", err)
 			return err
 		}
 		_, err = fileHandle.WriteString(buf.String())
 		if err != nil {
-			t.Logf("Could not write to log file: err=%s", err)
+			tlog.Logf(t, "Could not write to log file: err=%s", err)
 			return err
 		}
 		err = fileHandle.Close()
 		if err != nil {
-			t.Logf("Could not close log file: err=%s", err)
+			tlog.Logf(t, "Could not close log file: err=%s", err)
 		}
 		err = logsStream.Close()
 		if err != nil {
-			t.Logf("Could not close logs stream: err=%s", err)
+			tlog.Logf(t, "Could not close logs stream: err=%s", err)
 		}
 	}
 	return nil

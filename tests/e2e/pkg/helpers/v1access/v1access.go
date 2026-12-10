@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"log"
 	"os"
 	"strings"
@@ -88,9 +89,9 @@ func createShootInfoWithDevDomain(ctx context.Context, r *resources.Resources, t
 		log.Printf("shoot-info already exists, skipping")
 	} else {
 		setup.DeclareCleanup(t, func() {
-			t.Logf("Deleting shoot-info configmap %s/%s", shootInfoConfigMapNamespace, shootInfoConfigMapName)
+			tlog.Logf(t, "Deleting shoot-info configmap %s/%s", shootInfoConfigMapNamespace, shootInfoConfigMapName)
 			if err := r.Delete(setup.GetCleanupContext(), cm); err != nil && !errors.IsNotFound(err) {
-				t.Logf("Failed to delete shoot-info configmap %s/%s: %v", shootInfoConfigMapNamespace, shootInfoConfigMapName, err)
+				tlog.Logf(t, "Failed to delete shoot-info configmap %s/%s: %v", shootInfoConfigMapNamespace, shootInfoConfigMapName, err)
 			}
 		})
 	}
@@ -149,9 +150,9 @@ func createSignature(ctx context.Context, r *resources.Resources, signature stri
 		return fmt.Errorf("can't create configmap with signature allowing APIRule v1 usage: %w", err)
 	}
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Deleting apirule-access configmap %s/%s", V1AccessConfigMapNamespace, V1AccessConfigMapName)
+		tlog.Logf(t, "Deleting apirule-access configmap %s/%s", V1AccessConfigMapNamespace, V1AccessConfigMapName)
 		if err := r.Delete(setup.GetCleanupContext(), cm); err != nil && !errors.IsNotFound(err) {
-			t.Logf("Failed to delete apirule-access configmap %s/%s: %v", V1AccessConfigMapNamespace, V1AccessConfigMapName, err)
+			tlog.Logf(t, "Failed to delete apirule-access configmap %s/%s: %v", V1AccessConfigMapNamespace, V1AccessConfigMapName, err)
 		}
 	})
 	return nil

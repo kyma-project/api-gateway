@@ -3,6 +3,7 @@ package modules
 import (
 	"bytes"
 	_ "embed"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ type ApiGatewayCROption func(*ApiGatewayCROptions)
 
 func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 	t.Helper()
-	t.Log("Creating APIGateway custom resource")
+	tlog.Log(t, "Creating APIGateway custom resource")
 	opts := &ApiGatewayCROptions{
 		Template: apiGatewayTemplate,
 	}
@@ -46,13 +47,13 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return err
 	}
 
 	err = v1alpha1.AddToScheme(r.GetScheme())
 	if err != nil {
-		t.Logf("Failed to add APIGateway v1alpha1 scheme: %v", err)
+		tlog.Logf(t, "Failed to add APIGateway v1alpha1 scheme: %v", err)
 		return err
 	}
 
@@ -62,57 +63,96 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 		icr,
 	)
 	if err != nil {
-		t.Logf("Failed to decode APIGateway custom resource template: %v", err)
+		tlog.Logf(t, "Failed to decode APIGateway custom resource template: %v", err)
 		return err
 	}
 
-	err = r.Create(t.Context(), icr)
+	created, err := createOrReuseAPIGatewayCR(t, r, icr)
 	if err != nil {
-		t.Logf("Failed to create APIGateway custom resource: %v", err)
+		tlog.Logf(t, "Failed to create APIGateway custom resource: %v", err)
 		return err
 	}
-
-	setup.DeclareCleanup(t, func() {
-		t.Log("Cleaning up APIGateway after the tests")
-		err := TeardownApiGatewayCR(t, options...)
-		if err != nil {
-			t.Logf("Failed to clean up APIGateway custom resource: %v", err)
-		} else {
-			t.Log("APIGateway custom resource cleaned up successfully")
-		}
-	})
+	if !created {
+		// CR already present (pre-created for a shared cluster, or created by a concurrent
+		// suite). Skip cleanup registration so this suite never deletes a CR it does not own.
+		tlog.Log(t, "APIGateway custom resource already exists, skipping create and cleanup registration")
+	} else {
+		setup.DeclareCleanup(t, func() {
+			tlog.Log(t, "Cleaning up APIGateway after the tests")
+			err := TeardownApiGatewayCR(t, options...)
+			if err != nil {
+				tlog.Logf(t, "Failed to clean up APIGateway custom resource: %v", err)
+			} else {
+				tlog.Log(t, "APIGateway custom resource cleaned up successfully")
+			}
+		})
+	}
 
 	err = waitForAPIGatewayCRReadiness(t, r, icr)
 	if err != nil {
-		t.Logf("Failed to wait for APIGateway custom resource readiness: %v", err)
+		tlog.Logf(t, "Failed to wait for APIGateway custom resource readiness: %v", err)
 		return err
 	}
 
-	t.Log("APIGateway custom resource created successfully")
+	tlog.Log(t, "APIGateway custom resource created successfully")
 	return nil
+}
+
+// createOrReuseAPIGatewayCR creates the APIGateway CR and reports whether this call created it.
+// An existing CR is reused, except when it is being deleted: a terminating CR never becomes
+// Ready again, so wait for the deletion to finish and create a fresh one.
+func createOrReuseAPIGatewayCR(t *testing.T, r *resources.Resources, icr *v1alpha1.APIGateway) (bool, error) {
+	t.Helper()
+	err := r.Create(t.Context(), icr)
+	if err == nil {
+		return true, nil
+	}
+	if !k8serrors.IsAlreadyExists(err) {
+		return false, err
+	}
+
+	existing := &v1alpha1.APIGateway{}
+	if err := r.Get(t.Context(), icr.GetName(), icr.GetNamespace(), existing); err != nil {
+		if k8serrors.IsNotFound(err) {
+			// Deleted between Create and Get; retry the create.
+			return createOrReuseAPIGatewayCR(t, r, icr)
+		}
+		return false, err
+	}
+	if existing.GetDeletionTimestamp() == nil {
+		return false, nil
+	}
+
+	tlog.Log(t, "Existing APIGateway custom resource is being deleted, waiting before recreating it")
+	if err := waitForAPIGatewayCRDeletion(t, r, existing); err != nil {
+		return false, err
+	}
+	// The API server rejects Create when resourceVersion is set.
+	icr.SetResourceVersion("")
+	return createOrReuseAPIGatewayCR(t, r, icr)
 }
 
 func waitForAPIGatewayCRReadiness(t *testing.T, r *resources.Resources, apiGateway *v1alpha1.APIGateway) error {
 	t.Helper()
-	t.Log("Waiting for APIGateway custom resource to be ready")
+	tlog.Log(t, "Waiting for APIGateway custom resource to be ready")
 
 	clock := time.Now()
 
 	err := wait.For(conditions.New(r).ResourceMatch(apiGateway, func(obj k8s.Object) bool {
 		apiGateway := obj.(*v1alpha1.APIGateway)
 
-		t.Logf("Waiting for APIGateway custom resource %s to be ready", obj.GetName())
-		t.Logf("Elapsed time: %s", time.Since(clock))
+		tlog.Logf(t, "Waiting for APIGateway custom resource %s to be ready", obj.GetName())
+		tlog.Logf(t, "Elapsed time: %s", time.Since(clock))
 
 		return apiGateway.Status.State == v1alpha1.Ready
 	}), wait.WithTimeout(apiGwTimeout))
 
 	if err != nil {
-		t.Logf("Failed to wait for APIGateway custom resource to be ready: %v", err)
+		tlog.Logf(t, "Failed to wait for APIGateway custom resource to be ready: %v", err)
 		return err
 	}
 
-	t.Log("APIGateway custom resource is ready")
+	tlog.Log(t, "APIGateway custom resource is ready")
 	return nil
 }
 
@@ -120,21 +160,21 @@ const apiGwTimeout = time.Minute * 2
 
 func waitForAPIGatewayCRDeletion(t *testing.T, r *resources.Resources, icr *v1alpha1.APIGateway) error {
 	t.Helper()
-	t.Log("Waiting for APIGateway custom resource to be deleted")
+	tlog.Log(t, "Waiting for APIGateway custom resource to be deleted")
 
 	err := wait.For(conditions.New(r).ResourceDeleted(icr), wait.WithTimeout(apiGwTimeout))
 	if err != nil {
-		t.Logf("Failed to wait for APIGateway custom resource deletion: %v", err)
+		tlog.Logf(t, "Failed to wait for APIGateway custom resource deletion: %v", err)
 		return err
 	}
 
-	t.Log("APIGateway custom resource deleted successfully")
+	tlog.Log(t, "APIGateway custom resource deleted successfully")
 	return nil
 }
 
 func TeardownApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 	t.Helper()
-	t.Log("Beginning cleanup of APIGateway custom resource")
+	tlog.Log(t, "Beginning cleanup of APIGateway custom resource")
 	opts := &ApiGatewayCROptions{
 		Template: apiGatewayTemplate,
 	}
@@ -144,32 +184,32 @@ func TeardownApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return err
 	}
 
 	err = v1alpha1.AddToScheme(r.GetScheme())
 	if err != nil {
-		t.Logf("Failed to add APIGateway v1alpha1 scheme: %v", err)
+		tlog.Logf(t, "Failed to add APIGateway v1alpha1 scheme: %v", err)
 		return err
 	}
 
 	icr := &v1alpha1.APIGateway{}
-	t.Log("Deleting APIGateway custom resource")
+	tlog.Log(t, "Deleting APIGateway custom resource")
 	err = decoder.Decode(
 		bytes.NewBuffer(opts.Template),
 		icr,
 	)
 	if err != nil {
-		t.Logf("Failed to decode APIGateway custom resource template: %v", err)
+		tlog.Logf(t, "Failed to decode APIGateway custom resource template: %v", err)
 		return err
 	}
 
 	err = r.Delete(setup.GetCleanupContext(), icr)
 	if err != nil {
-		t.Logf("Failed to delete APIGateway custom resource: %v", err)
+		tlog.Logf(t, "Failed to delete APIGateway custom resource: %v", err)
 		if k8serrors.IsNotFound(err) {
-			t.Log("APIGateway custom resource not found, nothing to delete")
+			tlog.Log(t, "APIGateway custom resource not found, nothing to delete")
 			return nil
 		}
 		return err
@@ -186,7 +226,7 @@ func DeleteAPIGateway(t *testing.T, r *resources.Resources, namespace, name stri
 
 func AssertAPIGatewayExists(t *testing.T, r *resources.Resources, namespace, name string) error {
 	t.Helper()
-	t.Logf("Waiting for APIGateway CR %s/%s to exist", namespace, name)
+	tlog.Logf(t, "Waiting for APIGateway CR %s/%s to exist", namespace, name)
 	cr := &v1alpha1.APIGateway{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 	return wait.For(
 		conditions.New(r).ResourceMatch(cr, func(obj k8s.Object) bool {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -30,12 +31,12 @@ func DeployHttpbin(t *testing.T, namespace string) (svcName string, svcPort int,
 
 	httpbinName, err := getNameFromManifest(manifest)
 	if err != nil {
-		t.Logf("Error getting name from Manifest: %v", err)
+		tlog.Logf(t, "Error getting name from Manifest: %v", err)
 	}
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return "", 0, fmt.Errorf("failed to get resources client: %w", err)
 	}
 
@@ -47,12 +48,12 @@ func DeploySecondHttpbin(t *testing.T, namespace string) (svcName string, svcPor
 
 	httpbinName, err := getNameFromManifest(manifestSecondHttpbin)
 	if err != nil {
-		t.Logf("Error getting name from Manifest: %v", err)
+		tlog.Logf(t, "Error getting name from Manifest: %v", err)
 	}
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return "", 0, fmt.Errorf("failed to get resources client: %w", err)
 	}
 
@@ -68,12 +69,12 @@ func start(t *testing.T, r *resources.Resources, manifest []byte, name, namespac
 		decoder.MutateOption(mutateServiceIPFamily),
 	)
 	if err != nil {
-		t.Logf("Failed to deploy mock: %v", err)
+		tlog.Logf(t, "Failed to deploy mock: %v", err)
 		return err
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Cleaning up httpbin in namespace %s", namespace)
+		tlog.Logf(t, "Cleaning up httpbin in namespace %s", namespace)
 		err := decoder.DecodeEach(
 			setup.GetCleanupContext(),
 			bytes.NewBuffer(manifest),
@@ -81,9 +82,9 @@ func start(t *testing.T, r *resources.Resources, manifest []byte, name, namespac
 			decoder.MutateNamespace(namespace),
 		)
 		if err != nil {
-			t.Logf("Failed to clean up httpbin: %v", err)
+			tlog.Logf(t, "Failed to clean up httpbin: %v", err)
 		} else {
-			t.Logf("Successfully cleaned up httpbin in namespace %s", namespace)
+			tlog.Logf(t, "Successfully cleaned up httpbin in namespace %s", namespace)
 		}
 	})
 

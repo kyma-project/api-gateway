@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"os"
 	"testing"
 )
@@ -18,10 +19,10 @@ func DeclareCleanup(t *testing.T, f func()) {
 		t.Helper()
 		DumpClusterResources(t)
 		if ShouldSkipCleanup(t) {
-			t.Logf("Skipping cleanup due to test failure and SKIP_CLEANUP environment variable set to true")
+			tlog.Logf(t, "Skipping cleanup due to test failure and SKIP_CLEANUP environment variable set to true")
 			return
 		}
-		t.Logf("Cleaning up")
+		tlog.Logf(t, "Cleaning up")
 		f()
 	})
 }
