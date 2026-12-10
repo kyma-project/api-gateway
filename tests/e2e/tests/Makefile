@@ -103,18 +103,31 @@ e2e-test-parallel-b: gotestsum
 e2e-test-parallel: e2e-test-parallel-a e2e-test-parallel-b
 
 # Gateway lifecycle suites: each creates, deletes or mutates APIGateway/default, so they run
-# serially, on a cluster separate from e2e-test-parallel.
-.PHONY: e2e-test-gateway
-e2e-test-gateway: gotestsum
-	@echo "Running gateway lifecycle e2e tests"
+# serially within each job. Split across two clusters so the Oathkeeper-heavy kyma_gateway
+# suite runs in parallel with the lighter kyma_gateway_lifecycle + kyma_gateway_k3d + deletion.
+.PHONY: e2e-test-gateway-oathkeeper
+e2e-test-gateway-oathkeeper: gotestsum
+	@echo "Running gateway oathkeeper e2e tests"
 	go clean -testcache
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway \
 		--format testname --rerun-fails --junitfile kyma_gateway-tests.xml --jsonfile kyma_gateway-tests.json -- -timeout 20m
+	@echo "Gateway oathkeeper e2e tests completed successfully"
+
+.PHONY: e2e-test-gateway-lifecycle
+e2e-test-gateway-lifecycle: gotestsum
+	@echo "Running gateway lifecycle e2e tests"
+	go clean -testcache
+	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway_lifecycle \
+		--format testname --rerun-fails --junitfile kyma_gateway_lifecycle-tests.xml --jsonfile kyma_gateway_lifecycle-tests.json -- -timeout 20m
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/kyma_gateway_k3d \
 		--format testname --rerun-fails --junitfile kyma_gateway_k3d-tests.xml --jsonfile kyma_gateway_k3d-tests.json
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/gateway/deletion \
 		--format testname --rerun-fails --junitfile deletion-tests.xml --jsonfile deletion-tests.json
 	@echo "Gateway lifecycle e2e tests completed successfully"
+
+# Convenience target: runs both gateway groups sequentially (for local full runs).
+.PHONY: e2e-test-gateway
+e2e-test-gateway: e2e-test-gateway-oathkeeper e2e-test-gateway-lifecycle
 
 .PHONY: e2e-test-custom-domain
 e2e-test-custom-domain: gotestsum

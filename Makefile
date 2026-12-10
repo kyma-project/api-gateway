@@ -208,6 +208,14 @@ e2e-test-parallel-b:
 e2e-test-gateway:
 	make -C tests/e2e/tests e2e-test-gateway
 
+.PHONY: e2e-test-gateway-oathkeeper
+e2e-test-gateway-oathkeeper:
+	make -C tests/e2e/tests e2e-test-gateway-oathkeeper
+
+.PHONY: e2e-test-gateway-lifecycle
+e2e-test-gateway-lifecycle:
+	make -C tests/e2e/tests e2e-test-gateway-lifecycle
+
 .PHONY: e2e-test-custom-domain
 e2e-test-custom-domain:
 	make -C tests/e2e/tests e2e-test-custom-domain

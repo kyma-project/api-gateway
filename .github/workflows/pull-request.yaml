@@ -168,7 +168,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test_make_target: [ "e2e-test-parallel-a", "e2e-test-parallel-b", "e2e-test-gateway" ]
+        test_make_target: [ "e2e-test-parallel-a", "e2e-test-parallel-b", "e2e-test-gateway-oathkeeper", "e2e-test-gateway-lifecycle" ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/load-manager-image
