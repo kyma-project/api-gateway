@@ -196,6 +196,14 @@ e2e-test-part2:
 e2e-test-parallel:
 	make -C tests/e2e/tests e2e-test-parallel
 
+.PHONY: e2e-test-parallel-a
+e2e-test-parallel-a:
+	make -C tests/e2e/tests e2e-test-parallel-a
+
+.PHONY: e2e-test-parallel-b
+e2e-test-parallel-b:
+	make -C tests/e2e/tests e2e-test-parallel-b
+
 .PHONY: e2e-test-gateway
 e2e-test-gateway:
 	make -C tests/e2e/tests e2e-test-gateway
