@@ -32,9 +32,6 @@ inputs:
   test_oidc_well_known_url:
     description: "OIDC well known URL"
     required: false
-  dns_secret_json:
-    description: "Secret json for DNS provider"
-    required: false
 runs:
   using: "composite"
   steps:
@@ -44,7 +41,7 @@ runs:
     - name: Sleep some random time # in order to distribute load on the Gardener and avoid throttling
       shell: bash
       run: sleep $(( RANDOM % 60 ))
-    - uses: actions/setup-go@v5
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
       with:
         go-version-file: "go.mod"
     - name: Prepare gardener kubeconfig
@@ -61,12 +58,6 @@ runs:
         GARDENER_PROJECT_NAME: ${{ inputs.gardener_project_name }}
         PIPELINE_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
       run: "${{ github.workspace }}/hack/ci/gardener/provision.sh"
-    - name: Prepare DNS SA secret
-      shell: bash
-      env:
-        DNS_SA_BASE64: ${{ inputs.dns_secret_json }}
-      run: |
-        echo "$DNS_SA_BASE64" | base64 --decode >> "${{ github.workspace }}/service-account.json"
     - name: Run e2e tests
       shell: bash
       env:
@@ -74,7 +65,6 @@ runs:
         TEST_CLIENT_ID: ${{ inputs.test_client_id }}
         TEST_CLIENT_SECRET: ${{ inputs.test_client_secret }}
         TEST_OIDC_CONFIG_URL: ${{ inputs.test_oidc_well_known_url }}
-        TEST_SA_ACCESS_KEY_PATH: "${{ github.workspace }}/service-account.json"
         CLUSTER_KUBECONFIG: "${{ github.workspace }}/${{ env.CLUSTER_NAME }}_kubeconfig.yaml"
         TEST_CUSTOM_DOMAIN: ${{ inputs.test_custom_domain }}
         TEST_IP_FAMILY: ${{ inputs.test_ip_family }}
@@ -105,21 +95,21 @@ runs:
       run: |
         (kubectl --kubeconfig "${GARDENER_KUBECONFIG}" get shoot "${{ env.CLUSTER_NAME }}" -o yaml || true) > cluster-artifacts/shoot.yaml
     - name: Upload cluster artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: cluster-artifacts-${{ github.job }}-${{ inputs.test_make_target }}-${{ inputs.gardener_configuration }}
         path: cluster-artifacts/
         if-no-files-found: ignore
     - name: Upload test artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: test-artifacts-${{ github.job }}-${{ inputs.test_make_target }}-${{ inputs.gardener_configuration }}
         path: test-artifacts/
         if-no-files-found: ignore
     - name: Upload test reports
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: always()
       with:
         name: test-reports-${{ github.job }}-${{ inputs.test_make_target }}-${{ inputs.gardener_configuration }}

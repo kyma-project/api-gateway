@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Description: This script downloads k3d CLI and provisions a k3d cluster
+# Description: This script provisions a k3d cluster.
+# Requires k3d to be installed (run install-k3d.sh once beforehand).
 # Environment variables:
 # - K3D_CONFIGURATION - configuration preset, used to load configurations/${K3D_CONFIGURATION}/vars.sh
 
@@ -13,8 +14,31 @@ echo "Started provision script"
 
 require_vars K3D_CONFIGURATION
 load_configuration "${K3D_CONFIGURATION}"
+setup_local_bin
 
 K3S_IMAGE="rancher/k3s:v${KUBERNETES_VERSION}-k3s1"
+
+# apply_verified_manifest <url> <expected_sha256> [kubectl_verb]
+# Downloads a manifest, verifies its SHA256 against the pinned checksum, and only
+# then applies it to the cluster. Fails closed on checksum mismatch.
+apply_verified_manifest() {
+    local url="$1"
+    local expected_checksum="$2"
+    local verb="${3:-apply}"
+    local tmp_file
+    tmp_file="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '${tmp_file}'" RETURN
+
+    echo "Downloading manifest ${url}..."
+    curl -fsSL "${url}" -o "${tmp_file}"
+
+    echo "Verifying checksum..."
+    # shasum is available on both macOS and Linux; -a 256 selects SHA-256
+    echo "${expected_checksum}  ${tmp_file}" | shasum -a 256 --check --quiet
+
+    kubectl "${verb}" -f "${tmp_file}"
+}
 
 echo "Configuration:"
 echo "  Kubernetes version: ${KUBERNETES_VERSION}"
@@ -28,18 +52,6 @@ echo "  Calico version: ${CALICO_VERSION}"
 echo "  Use KWOK: ${USE_KWOK}"
 echo "  KWOK version: ${KWOK_VERSION}"
 echo "  Kwok nodes: ${KWOK_NODES}"
-
-# Function to install k3d
-install_k3d() {
-    if command -v k3d &> /dev/null; then
-        echo "k3d is already installed: $(k3d version | head -1)"
-        return
-    fi
-
-    curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
-
-    echo "k3d installed successfully: $(k3d version | head -1)"
-}
 
 # Function to provision cluster with Calico
 provision_calico_cluster() {
@@ -62,9 +74,10 @@ provision_calico_cluster() {
         --image "${K3S_IMAGE}"
 
     echo "Installing Calico ${CALICO_VERSION}..."
-    kubectl create -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/operator-crds.yaml"
-    kubectl create -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/tigera-operator.yaml"
-    kubectl create -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/custom-resources.yaml"
+    local calico_base="https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests"
+    apply_verified_manifest "${calico_base}/operator-crds.yaml"    "${CALICO_CHECKSUM_OPERATOR_CRDS}"    create
+    apply_verified_manifest "${calico_base}/tigera-operator.yaml"  "${CALICO_CHECKSUM_TIGERA_OPERATOR}"  create
+    apply_verified_manifest "${calico_base}/custom-resources.yaml" "${CALICO_CHECKSUM_CUSTOM_RESOURCES}" create
 
     kubectl rollout status -n kube-system deployment coredns
     kubectl patch installation default --type=merge -p '{"spec":{"cni":{"binDir":"/var/lib/rancher/k3s/data/cni", "confDir":"/var/lib/rancher/k3s/agent/etc/cni/net.d"}}}'
@@ -88,8 +101,9 @@ setup_kwok() {
     echo "Installing KWOK"
     # KWOK repository
     KWOK_REPO=kubernetes-sigs/kwok
-    kubectl apply -f "https://github.com/${KWOK_REPO}/releases/download/${KWOK_VERSION}/kwok.yaml"
-    kubectl apply -f "https://github.com/${KWOK_REPO}/releases/download/${KWOK_VERSION}/stage-fast.yaml"
+    local kwok_base="https://github.com/${KWOK_REPO}/releases/download/${KWOK_VERSION}"
+    apply_verified_manifest "${kwok_base}/kwok.yaml"       "${KWOK_CHECKSUM_KWOK}"
+    apply_verified_manifest "${kwok_base}/stage-fast.yaml" "${KWOK_CHECKSUM_STAGE_FAST}"
     kubectl apply -f "hack/manifests/chaos/job-pod-running.yaml"
 
     if [[ "${KWOK_NODES}" -gt 0 ]]; then
@@ -103,9 +117,6 @@ setup_kwok() {
         done
     fi
 }
-
-echo "Install k3d"
-install_k3d
 
 echo "Provision cluster"
 if [ "${USE_CALICO}" = true ]; then

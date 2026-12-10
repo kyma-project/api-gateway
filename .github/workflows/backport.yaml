@@ -1,0 +1,155 @@
+name: Backport PR to release branch
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: backport-${{ github.event.issue.number }}-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+jobs:
+  pr_commented:
+    name: Backport on comment
+    if: ${{ github.event.issue.pull_request && startsWith(github.event.comment.body, '/backport ') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Parse target branch
+        id: parse
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          if ! target=$(bash hack/ci/backport-parse.sh); then
+            echo "Could not parse the backport command. Usage: \`/backport release-<major>.<minor>\` (e.g. \`/backport release-2.5\`)." > backport-error.txt
+            exit 1
+          fi
+          echo "target=${target}" >> "$GITHUB_OUTPUT"
+
+      - name: Check commenter permissions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          permission=$(gh api "repos/${REPO}/collaborators/${COMMENTER}/permission" --jq '.permission')
+          echo "Commenter ${COMMENTER} has permission: ${permission}"
+          if [[ "${permission}" != "write" && "${permission}" != "admin" ]]; then
+            echo "@${COMMENTER} you need write access to run \`/backport\`." > backport-error.txt
+            exit 1
+          fi
+
+      - name: Validate PR is merged and target branch exists
+        id: validate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+        run: |
+          merged=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merged')
+          if [[ "${merged}" != "true" ]]; then
+            echo "Backport skipped: PR #${PR_NUMBER} is not merged." > backport-error.txt
+            exit 1
+          fi
+
+          sha=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.merge_commit_sha')
+          if [[ -z "${sha}" || "${sha}" == "null" ]]; then
+            echo "Backport failed: PR #${PR_NUMBER} has no merge commit SHA." > backport-error.txt
+            exit 1
+          fi
+
+          if ! git ls-remote --exit-code --heads origin "${TARGET}" >/dev/null 2>&1; then
+            echo "Backport failed: target branch \`${TARGET}\` does not exist." > backport-error.txt
+            exit 1
+          fi
+
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Cherry-pick onto target branch and push
+        id: cherry
+        env:
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          SHA: ${{ steps.validate.outputs.sha }}
+          USERNAME: ${{ vars.ACTIONS_BOT_NAME }}
+          EMAIL: ${{ vars.ACTIONS_BOT_EMAIL }}
+        run: |
+          git config user.name "${USERNAME:-github-actions[bot]}"
+          git config user.email "${EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
+
+          branch="backport-${PR_NUMBER}-${TARGET}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+
+          git checkout "${TARGET}"
+          git checkout -b "${branch}"
+
+          git fetch origin "${SHA}"
+
+          parents=$(git rev-list --parents -n 1 "${SHA}" | wc -w)
+          if [[ "${parents}" -gt 2 ]]; then
+            mainline=(-m 1)
+          else
+            mainline=()
+          fi
+
+          if ! git cherry-pick -x "${mainline[@]}" "${SHA}"; then
+            git cherry-pick --abort || true
+            {
+              echo "Backport of \`${SHA}\` onto \`${TARGET}\` hit conflicts. Please back-port manually:"
+              echo '```'
+              echo "git checkout ${TARGET}"
+              echo "git checkout -b backport-${PR_NUMBER}-${TARGET}"
+              echo "git cherry-pick -x ${mainline[*]} ${SHA}"
+              echo '```'
+            } > backport-error.txt
+            exit 1
+          fi
+
+          git push --force origin "${branch}"
+
+      - name: Build pull request link
+        id: open_pr
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          BRANCH: ${{ steps.cherry.outputs.branch }}
+        run: |
+          # GITHUB_TOKEN cannot open PRs when "Allow GitHub Actions to create
+          # and approve pull requests" is disabled, so emit a prefilled compare
+          # link for the user to open the PR manually instead.
+          compare_url="${SERVER_URL}/${REPO}/compare/${TARGET}...${BRANCH}?expand=1"
+          echo "pr_url=${compare_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Report result
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          TARGET: ${{ steps.parse.outputs.target }}
+          BRANCH: ${{ steps.cherry.outputs.branch }}
+          PR_URL: ${{ steps.open_pr.outputs.pr_url }}
+          SUCCESS: ${{ job.status == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ "${SUCCESS}" == "true" ]]; then
+            body="Cherry-picked onto \`${TARGET}\` in branch \`${BRANCH}\`. Open the backport PR here: ${PR_URL}"
+          elif [[ -f backport-error.txt ]]; then
+            body="$(cat backport-error.txt)
+
+          Run log: ${RUN_URL}"
+          else
+            body="Backport failed. See the run log for details: ${RUN_URL}"
+          fi
+          gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="${body}"

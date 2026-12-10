@@ -1,10 +1,27 @@
 KUBERNETES_VERSION=1.35.7
 K3D_VERSION=v5.9.0
+# SHA256 checksums from https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/checksums.txt
+# Update these when upgrading K3D_VERSION.
+K3D_CHECKSUM_LINUX_AMD64=06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+K3D_CHECKSUM_LINUX_ARM64=03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250
+K3D_CHECKSUM_DARWIN_AMD64=b4aabc37534f95b9c764e7823f2df923f50d57600837aa60a06266cce47db732
+K3D_CHECKSUM_DARWIN_ARM64=fe106541d5d0a3f18debcd4d432a16f8c0ce3e6ddc06f8fbb6f696a122313e00
 AGENTS=2
 SERVERS=1
 SERVERS_MEMORY=16
 USE_CALICO=false
 CALICO_VERSION=v3.31.3
+# SHA256 checksums of the Calico manifests for ${CALICO_VERSION}.
+# Computed from https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/<file>
+# Update these when upgrading CALICO_VERSION.
+CALICO_CHECKSUM_OPERATOR_CRDS=d6193da8ce442328c1a14d3a3bb7ad89fcaceceac5fb293254095fbf736c2499
+CALICO_CHECKSUM_TIGERA_OPERATOR=23d4b023fd862741b8c0fe068d27cecd18f27edda93ecc6b4433c7faeb2b940e
+CALICO_CHECKSUM_CUSTOM_RESOURCES=4fb598a7fce1ad1f8bbfb9004f5efcdb835082e92e06323cb7b8ce60260ed891
 USE_KWOK=false
 KWOK_VERSION=v0.7.0
+# SHA256 checksums of the KWOK manifests for ${KWOK_VERSION}.
+# Computed from https://github.com/kubernetes-sigs/kwok/releases/download/${KWOK_VERSION}/<file>
+# Update these when upgrading KWOK_VERSION.
+KWOK_CHECKSUM_KWOK=d656a6d748ba4ce2676209b52ad81af4924ff9c4566d7ccdc27923bc81499680
+KWOK_CHECKSUM_STAGE_FAST=64cfeb13a54813a68f4af0de7e09844d2e7ff8c867fe3053ccb41f664edfa52c
 KWOK_NODES=0
