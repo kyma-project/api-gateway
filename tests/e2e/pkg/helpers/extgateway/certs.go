@@ -9,6 +9,7 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"math/big"
 	"net"
 	"strings"
@@ -68,7 +69,7 @@ func subjectForEnvoyComparison(cert *x509.Certificate) (string, error) {
 // the exact subject string format used by Envoy/Lua from the generated cert.
 func GenerateMTLSCerts(t *testing.T) (CertBundle, error) {
 	t.Helper()
-	t.Log("Generating mTLS cert bundle")
+	tlog.Log(t, "Generating mTLS cert bundle")
 
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -144,7 +145,7 @@ func GenerateMTLSCerts(t *testing.T) (CertBundle, error) {
 // Presenting this cert to the mTLS endpoint will cause the TLS handshake to fail.
 func GenerateUntrustedClientCert(t *testing.T) (clientCertPEM, clientKeyPEM []byte, err error) {
 	t.Helper()
-	t.Log("Generating untrusted client cert")
+	tlog.Log(t, "Generating untrusted client cert")
 
 	untrustedCA, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -197,7 +198,7 @@ func GenerateUntrustedClientCert(t *testing.T) (clientCertPEM, clientKeyPEM []by
 // Returns PEM-encoded certificate and private key.
 func GenerateServerTLSCert(t *testing.T, domain string) (certPEM, keyPEM []byte, err error) {
 	t.Helper()
-	t.Logf("Generating self-signed server TLS cert for domain %s", domain)
+	tlog.Logf(t, "Generating self-signed server TLS cert for domain %s", domain)
 
 	serverKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -235,7 +236,7 @@ func GenerateServerTLSCert(t *testing.T, domain string) (certPEM, keyPEM []byte,
 func CreateServerTLSSecret(t *testing.T, secretName string, certPEM, keyPEM []byte) error {
 	t.Helper()
 	namespace := "istio-system"
-	t.Logf("Creating server TLS secret %s/%s", namespace, secretName)
+	tlog.Logf(t, "Creating server TLS secret %s/%s", namespace, secretName)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -256,9 +257,9 @@ func CreateServerTLSSecret(t *testing.T, secretName string, certPEM, keyPEM []by
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Deleting server TLS secret %s/%s", namespace, secretName)
+		tlog.Logf(t, "Deleting server TLS secret %s/%s", namespace, secretName)
 		if err := r.Delete(setup.GetCleanupContext(), secret); err != nil && !k8serrors.IsNotFound(err) {
-			t.Logf("Failed to delete server TLS secret %s/%s: %v", namespace, secretName, err)
+			tlog.Logf(t, "Failed to delete server TLS secret %s/%s: %v", namespace, secretName, err)
 		}
 	})
 

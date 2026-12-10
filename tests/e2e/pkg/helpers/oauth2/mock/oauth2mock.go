@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"io"
 	"net/http"
 	"strings"
@@ -76,7 +77,7 @@ func DeployMock(t *testing.T, ns string, options ...Option) (*Mock, error) {
 		Subdomain:                 fmt.Sprintf("%s.%s", ns, opts.Domain),
 	}
 
-	t.Logf("Deploying oauth2mock with GetIssuerURL: %s, TokenURL: %s, Subdomain: %s",
+	tlog.Logf(t, "Deploying oauth2mock with GetIssuerURL: %s, TokenURL: %s, Subdomain: %s",
 		mock.IssuerURL, mock.TokenURL, mock.Subdomain)
 	return mock, startMock(t, ns, mock, opts)
 }
@@ -85,7 +86,7 @@ func startMock(t *testing.T, ns string, m *Mock, options *Options) error {
 	t.Helper()
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return err
 	}
 
@@ -106,12 +107,12 @@ func (m *Mock) start(t *testing.T, ns string, r *resources.Resources, options *O
 		decoder.MutateOption(mutateServiceIPFamily),
 	)
 	if err != nil {
-		t.Logf("Failed to deploy mock: %v", err)
+		tlog.Logf(t, "Failed to deploy mock: %v", err)
 		return err
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Cleaning up oauth2mock in namespace %s", ns)
+		tlog.Logf(t, "Cleaning up oauth2mock in namespace %s", ns)
 		err := decoder.DecodeEach(
 			setup.GetCleanupContext(),
 			bytes.NewBuffer(m.parsedManifest),
@@ -119,9 +120,9 @@ func (m *Mock) start(t *testing.T, ns string, r *resources.Resources, options *O
 			decoder.MutateNamespace(ns),
 		)
 		if err != nil {
-			t.Logf("Failed to clean up oauth2mock: %v", err)
+			tlog.Logf(t, "Failed to clean up oauth2mock: %v", err)
 		} else {
-			t.Logf("Successfully cleaned up oauth2mock in namespace %s", ns)
+			tlog.Logf(t, "Successfully cleaned up oauth2mock in namespace %s", ns)
 		}
 	})
 
@@ -163,7 +164,7 @@ func (m *Mock) GetToken(t *testing.T, options ...oauth2.GetTokenOption) (string,
 		opt(opts)
 	}
 
-	t.Logf("Getting token with options: %+v", opts)
+	tlog.Logf(t, "Getting token with options: %+v", opts)
 
 	httpClient := httphelper.NewHTTPClient(t, httphelper.WithPrefix("mock-token-client"))
 	requestBody := fmt.Sprintf("grant_type=%s&token_format=%s", opts.GrantType, opts.Format)
@@ -176,49 +177,49 @@ func (m *Mock) GetToken(t *testing.T, options ...oauth2.GetTokenOption) (string,
 
 	request, err := http.NewRequest(http.MethodPost, m.TokenURL, bytes.NewBufferString(requestBody))
 	if err != nil {
-		t.Logf("Failed to create request: %v", err)
+		tlog.Logf(t, "Failed to create request: %v", err)
 		return "", err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := httpClient.Do(request)
 	if err != nil {
-		t.Logf("Failed to get token: %v", err)
+		tlog.Logf(t, "Failed to get token: %v", err)
 		return "", err
 	}
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {
-			t.Logf("Failed to close response body: %v", closeErr)
+			tlog.Logf(t, "Failed to close response body: %v", closeErr)
 		}
 	}()
 
 	if resp.StatusCode != http.StatusOK {
 		body, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
-			t.Logf("Failed to read response body: %v", readErr)
+			tlog.Logf(t, "Failed to read response body: %v", readErr)
 			return "", fmt.Errorf("failed to get token, status code: %d, error reading body: %w", resp.StatusCode, readErr)
 		}
-		t.Logf("Failed to get token, status code: %d, response body: %s", resp.StatusCode, body)
+		tlog.Logf(t, "Failed to get token, status code: %d, response body: %s", resp.StatusCode, body)
 		return "", fmt.Errorf("failed to get token, status code: %d", resp.StatusCode)
 	}
 
 	var token tokenStruct
 	jsonBody, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
-		t.Logf("Failed to read response body: %v", readErr)
+		tlog.Logf(t, "Failed to read response body: %v", readErr)
 		return "", fmt.Errorf("failed to read response body: %w", readErr)
 	}
 	err = json.Unmarshal(jsonBody, &token)
 	if err != nil {
-		t.Logf("Failed to unmarshal token response: %v", err)
+		tlog.Logf(t, "Failed to unmarshal token response: %v", err)
 		return "", fmt.Errorf("failed to unmarshal token response: %w", err)
 	}
 
 	if token.AccessToken == "" {
-		t.Logf("Failed to get token, access_token is empty")
+		tlog.Logf(t, "Failed to get token, access_token is empty")
 		return "", fmt.Errorf("failed to get token, access_token is empty")
 	}
-	t.Logf("Successfully got token: %s", token.AccessToken)
+	tlog.Logf(t, "Successfully got token: %s", token.AccessToken)
 	return token.AccessToken, nil
 }
 
@@ -273,7 +274,7 @@ func (m *Mock) MakeRequest(t *testing.T, method, url string, options ...oauth2.R
 
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {
-			t.Logf("Failed to close response body: %v", closeErr)
+			tlog.Logf(t, "Failed to close response body: %v", closeErr)
 		}
 	}()
 	responseBody, err = io.ReadAll(resp.Body)
@@ -286,7 +287,7 @@ func (m *Mock) MakeRequest(t *testing.T, method, url string, options ...oauth2.R
 	}
 
 	statusCode = resp.StatusCode
-	t.Logf("Request to %s returned status code %d with headers %v and body %s", url, statusCode, responseHeaders, responseBody)
+	tlog.Logf(t, "Request to %s returned status code %d with headers %v and body %s", url, statusCode, responseHeaders, responseBody)
 	return statusCode, responseHeaders, responseBody, nil
 }
 

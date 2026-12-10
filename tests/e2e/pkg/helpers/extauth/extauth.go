@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -33,22 +34,22 @@ func WithExtAuthTemplate(template []byte) ExtAuthOption {
 func CreateExtAuth(t *testing.T) error {
 	t.Helper()
 
-	t.Log("Creating external authorizer")
+	tlog.Log(t, "Creating external authorizer")
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 	}
 
 	err = r.Get(t.Context(), "ext-authz", "ext-auth", &unstructured.Unstructured{})
 	// If the external authorizer already exists, skip creation
 	if err == nil {
-		t.Log("External authorizer already exists, skipping creation")
+		tlog.Log(t, "External authorizer already exists, skipping creation")
 		return nil
 	}
 
 	err = infrahelpers.CreateNamespace(t, "ext-auth", infrahelpers.WithLabels(map[string]string{"kubernetes.io/metadata.name": "ext-auth"}), infrahelpers.IgnoreAlreadyExists())
 	if err != nil {
-		t.Logf("Failed to create namespace for external authorizer: %v", err)
+		tlog.Logf(t, "Failed to create namespace for external authorizer: %v", err)
 		return err
 	}
 
@@ -59,11 +60,11 @@ func CreateExtAuth(t *testing.T) error {
 		decoder.MutateNamespace("ext-auth"),
 	)
 	if err != nil {
-		t.Logf("Failed to create external authorizer: %v", err)
+		tlog.Logf(t, "Failed to create external authorizer: %v", err)
 		return err
 	}
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Cleaning up external authorizer")
+		tlog.Logf(t, "Cleaning up external authorizer")
 		err := decoder.DecodeEach(
 			setup.GetCleanupContext(),
 			bytes.NewBuffer(extAuthTemplate),
@@ -71,9 +72,9 @@ func CreateExtAuth(t *testing.T) error {
 			decoder.MutateNamespace("ext-auth"),
 		)
 		if err != nil {
-			t.Logf("Failed to clean up external authorizer: %v", err)
+			tlog.Logf(t, "Failed to clean up external authorizer: %v", err)
 		} else {
-			t.Logf("Successfully cleaned up external authorizer")
+			tlog.Logf(t, "Successfully cleaned up external authorizer")
 		}
 
 	})

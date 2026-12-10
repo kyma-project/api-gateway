@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"net/http"
 	"sync"
 	"testing"
@@ -34,7 +35,7 @@ func ResourcesClient(t *testing.T) (*resources.Resources, error) {
 
 	r, err := resources.New(wrapTestLog(t, cfg.Client().RESTConfig()))
 	if err != nil {
-		t.Logf("Failed to create resources client: %v", err)
+		tlog.Logf(t, "Failed to create resources client: %v", err)
 		return nil, err
 	}
 
@@ -61,7 +62,7 @@ func ResourcesClient(t *testing.T) (*resources.Resources, error) {
 		}
 	})
 	if schemeErr != nil {
-		t.Logf("Failed to register schemes: %v", schemeErr)
+		tlog.Logf(t, "Failed to register schemes: %v", schemeErr)
 		return nil, schemeErr
 	}
 
@@ -83,7 +84,7 @@ func GetClientSet(t *testing.T) (*kubernetes.Clientset, error) {
 	t.Helper()
 	restConfig, err := config.GetConfig()
 	if err != nil {
-		t.Logf("Could not create in-cluster config: err=%s", err)
+		tlog.Logf(t, "Could not create in-cluster config: err=%s", err)
 		return nil, err
 	}
 	return kubernetes.NewForConfig(restConfig)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"io"
 	"net"
 	"net/http"
@@ -129,7 +130,7 @@ func WithOutput(output io.Writer) TestLogTransportOption {
 
 func logfWithOptions(t *testing.T, prefix string, opts *TestLogTransportWrapperOptions, format string, args ...interface{}) {
 	sbuilder := &strings.Builder{}
-	fmt.Fprintf(sbuilder, "[%s] ", prefix)
+	fmt.Fprintf(sbuilder, "%s [%s] ", tlog.Prefix(t), prefix)
 	fmt.Fprintf(sbuilder, format, args...)
 	toLog := sbuilder.String()
 
@@ -141,7 +142,7 @@ func logfWithOptions(t *testing.T, prefix string, opts *TestLogTransportWrapperO
 		_, err := io.WriteString(opts.Output, toLog+"\n")
 		opts.outputMu.Unlock()
 		if err != nil {
-			t.Logf("Warning: failed to write to output: %v", err)
+			tlog.Logf(t, "Warning: failed to write to output: %v", err)
 		}
 	}
 }
@@ -187,19 +188,19 @@ func OpenTestArtifactLog(t *testing.T, name string) io.Writer {
 
 	dir := filepath.Join(artifacts.Root(), artifacts.TestRunTimestamp(), artifacts.SanitizePathComponent(t.Name()), httpLogsDir)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Logf("Warning: failed to create artifact dir %s: %v", dir, err)
+		tlog.Logf(t, "Warning: failed to create artifact dir %s: %v", dir, err)
 		return nil
 	}
 
 	filePath := filepath.Join(dir, artifacts.SanitizePathComponent(name)+".log")
 	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
-		t.Logf("Warning: failed to open artifact log %s: %v", filePath, err)
+		tlog.Logf(t, "Warning: failed to open artifact log %s: %v", filePath, err)
 		return nil
 	}
 	t.Cleanup(func() {
 		if err := f.Close(); err != nil {
-			t.Logf("Warning: failed to close artifact log %s: %v", filePath, err)
+			tlog.Logf(t, "Warning: failed to close artifact log %s: %v", filePath, err)
 		}
 	})
 	return f

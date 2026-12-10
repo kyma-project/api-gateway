@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -51,7 +52,7 @@ func CreateNamespace(t *testing.T, name string, options ...NamespaceOption) erro
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return err
 	}
 
@@ -60,22 +61,22 @@ func CreateNamespace(t *testing.T, name string, options ...NamespaceOption) erro
 		ns.Labels = opts.Labels
 	}
 
-	t.Log("Creating namespace: ", name)
+	tlog.Log(t, "Creating namespace: ", name)
 
 	err = r.Create(t.Context(), ns)
 	if err != nil {
 		if opts.IgnoreAlreadyExists && k8serrors.IsAlreadyExists(err) {
-			t.Logf("Namespace %s already exists, ignoring error as per options", name)
+			tlog.Logf(t, "Namespace %s already exists, ignoring error as per options", name)
 			return nil
 		}
 		return err
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Log("Deleting namespace: ", name)
+		tlog.Log(t, "Deleting namespace: ", name)
 		err := DeleteNamespace(t, name)
 		if err != nil {
-			t.Logf("Failed to delete namespace %s: %v", name, err)
+			tlog.Logf(t, "Failed to delete namespace %s: %v", name, err)
 		}
 	})
 	return nil
@@ -85,7 +86,7 @@ func DeleteNamespace(t *testing.T, name string) error {
 	t.Helper()
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		t.Logf("Failed to get resources client: %v", err)
+		tlog.Logf(t, "Failed to get resources client: %v", err)
 		return err
 	}
 	return r.Delete(setup.GetCleanupContext(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}})

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/pem"
 	"fmt"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"io"
 	"net/http"
 	"testing"
@@ -51,7 +52,7 @@ func RegionsConfigMapData(region, subject string) string {
 // CreateCASecret creates a Kubernetes Secret containing the CA certificate.
 func CreateCASecret(t *testing.T, namespace, name string, caCertPEM []byte) error {
 	t.Helper()
-	t.Logf("Creating CA secret %s/%s", namespace, name)
+	tlog.Logf(t, "Creating CA secret %s/%s", namespace, name)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -68,9 +69,9 @@ func CreateCASecret(t *testing.T, namespace, name string, caCertPEM []byte) erro
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Deleting CA secret %s/%s", namespace, name)
+		tlog.Logf(t, "Deleting CA secret %s/%s", namespace, name)
 		if err := r.Delete(setup.GetCleanupContext(), secret); err != nil && !k8serrors.IsNotFound(err) {
-			t.Logf("Failed to delete CA secret %s/%s: %v", namespace, name, err)
+			tlog.Logf(t, "Failed to delete CA secret %s/%s: %v", namespace, name, err)
 		}
 	})
 
@@ -80,7 +81,7 @@ func CreateCASecret(t *testing.T, namespace, name string, caCertPEM []byte) erro
 // CreateRegionsConfigMap creates the ConfigMap with region metadata.
 func CreateRegionsConfigMap(t *testing.T, namespace, name, data string) error {
 	t.Helper()
-	t.Logf("Creating regions ConfigMap %s/%s", namespace, name)
+	tlog.Logf(t, "Creating regions ConfigMap %s/%s", namespace, name)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -97,9 +98,9 @@ func CreateRegionsConfigMap(t *testing.T, namespace, name, data string) error {
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Deleting regions ConfigMap %s/%s", namespace, name)
+		tlog.Logf(t, "Deleting regions ConfigMap %s/%s", namespace, name)
 		if err := r.Delete(setup.GetCleanupContext(), cm); err != nil && !k8serrors.IsNotFound(err) {
-			t.Logf("Failed to delete regions ConfigMap %s/%s: %v", namespace, name, err)
+			tlog.Logf(t, "Failed to delete regions ConfigMap %s/%s: %v", namespace, name, err)
 		}
 	})
 
@@ -109,7 +110,7 @@ func CreateRegionsConfigMap(t *testing.T, namespace, name, data string) error {
 // CreateExternalGateway creates an ExternalGateway CR.
 func CreateExternalGateway(t *testing.T, namespace, name, externalDomain, kymaSubdomain, region, regionsConfigMap, caSecretName string) (*externalv1alpha1.ExternalGateway, error) {
 	t.Helper()
-	t.Logf("Creating ExternalGateway %s/%s", namespace, name)
+	tlog.Logf(t, "Creating ExternalGateway %s/%s", namespace, name)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -135,9 +136,9 @@ func CreateExternalGateway(t *testing.T, namespace, name, externalDomain, kymaSu
 	}
 
 	setup.DeclareCleanup(t, func() {
-		t.Logf("Deleting ExternalGateway %s/%s", namespace, name)
+		tlog.Logf(t, "Deleting ExternalGateway %s/%s", namespace, name)
 		if err := r.Delete(setup.GetCleanupContext(), eg); err != nil && !k8serrors.IsNotFound(err) {
-			t.Logf("Failed to delete ExternalGateway %s/%s: %v", namespace, name, err)
+			tlog.Logf(t, "Failed to delete ExternalGateway %s/%s: %v", namespace, name, err)
 		}
 	})
 
@@ -147,7 +148,7 @@ func CreateExternalGateway(t *testing.T, namespace, name, externalDomain, kymaSu
 // WaitUntilExternalGatewayReady polls until the ExternalGateway reaches Ready state.
 func WaitUntilExternalGatewayReady(t *testing.T, namespace, name string) error {
 	t.Helper()
-	t.Logf("Waiting for ExternalGateway %s/%s to be Ready", namespace, name)
+	tlog.Logf(t, "Waiting for ExternalGateway %s/%s to be Ready", namespace, name)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -171,7 +172,7 @@ func WaitUntilExternalGatewayReady(t *testing.T, namespace, name string) error {
 // WaitUntilExternalGatewayError polls until the ExternalGateway reaches Error state.
 func WaitUntilExternalGatewayError(t *testing.T, namespace, name string) error {
 	t.Helper()
-	t.Logf("Waiting for ExternalGateway %s/%s to be in Error state", namespace, name)
+	tlog.Logf(t, "Waiting for ExternalGateway %s/%s to be in Error state", namespace, name)
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
@@ -263,7 +264,7 @@ func AssertMTLSEndpoint(t *testing.T, method, url string, certPEM, keyPEM []byte
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("performing request (attempt %d/%d): %w", attempt, maxAttempts, err)
-			t.Logf("[mtls-assert] attempt %d/%d failed: %v — retrying in %s", attempt, maxAttempts, err, retryDelay)
+			tlog.Logf(t, "[mtls-assert] attempt %d/%d failed: %v — retrying in %s", attempt, maxAttempts, err, retryDelay)
 			httpClient.CloseIdleConnections()
 			time.Sleep(retryDelay)
 			continue
@@ -275,7 +276,7 @@ func AssertMTLSEndpoint(t *testing.T, method, url string, certPEM, keyPEM []byte
 
 		if resp.StatusCode != expectedCode {
 			lastErr = fmt.Errorf("expected HTTP %d, got %d (attempt %d/%d)", expectedCode, resp.StatusCode, attempt, maxAttempts)
-			t.Logf("[mtls-assert] attempt %d/%d: got %d, want %d — retrying in %s", attempt, maxAttempts, resp.StatusCode, expectedCode, retryDelay)
+			tlog.Logf(t, "[mtls-assert] attempt %d/%d: got %d, want %d — retrying in %s", attempt, maxAttempts, resp.StatusCode, expectedCode, retryDelay)
 			time.Sleep(retryDelay)
 			continue
 		}
