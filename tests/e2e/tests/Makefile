@@ -79,7 +79,7 @@ e2e-test-parallel: gotestsum
 		            github.com/kyma-project/api-gateway/tests/e2e/tests/service \
 		            github.com/kyma-project/api-gateway/tests/e2e/tests/short_host \
 		            github.com/kyma-project/api-gateway/tests/e2e/tests/rate_limit/local_rate_limit" \
-		-- -p 12 -timeout 25m
+		-- -p 12 -parallel 20 -timeout 25m
 	gotestsum --packages github.com/kyma-project/api-gateway/tests/e2e/tests/rate_limit/local_rate_limit_ingress \
 		--format testname --rerun-fails --junitfile rate_limit-ingress-tests.xml --jsonfile rate_limit-ingress-tests.json
 	@echo "Parallel e2e tests completed successfully"
