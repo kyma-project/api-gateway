@@ -29,12 +29,12 @@ import (
 )
 
 // Timeout bounds how long WaitForHost waits for a single family's record
-// set to stabilise. Six minutes reflects the observed worst case on
+// set to stabilise. Ten minutes reflects the observed worst case on
 // Gardener AWS when back-to-back test suites tear down and recreate the
 // APIGateway CR: each recreate cycles the NLB, forcing a fresh Route 53
 // publication and negative-cache invalidation upstream. Typical
 // propagation is 30-90 s; the extra headroom absorbs the tail.
-const Timeout = 6 * time.Minute
+const Timeout = 10 * time.Minute
 
 // WaitForHost polls the host resolver until every dial network in
 // `networks` (values from ipfamily.DialNetworks, e.g. "tcp4"/"tcp6")
@@ -67,7 +67,9 @@ func WaitForHost(t *testing.T, ctx context.Context, host string, networks []stri
 		var previous []string
 		err := wait.PollUntilContextTimeout(ctx, 5*time.Second, Timeout, true, func(ctx context.Context) (bool, error) {
 			attempt++
-			addrs, err := net.DefaultResolver.LookupIP(ctx, ipNet, host)
+			lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			addrs, err := net.DefaultResolver.LookupIP(lookupCtx, ipNet, host)
 			if err != nil {
 				lastErr = err
 				t.Logf("dnswait: %s lookup for %q attempt %d failed: %v", ipNet, host, attempt, err)
