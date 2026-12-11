@@ -1,0 +1,3 @@
+# API Gateway Module Release Notes
+
+API Gateway module release notes are available in [Releases](https://github.com/kyma-project/api-gateway/releases) on GitHub. If you use Kyma runtime on SAP platform, you can also find them in [What's New for SAP Business Technology Platform](https://help.sap.com/whats-new/cf0cb2cb149647329b5d02aa96303f56?locale=en-US&version=Cloud&Component=Kyma+Runtime), alongside release notes for other Kyma runtime modules.
