@@ -50,12 +50,14 @@ provision_calico_cluster() {
 
     echo "Provisioning k3d cluster with Calico CNI..."
 
+    # 443 is bound to 127.0.0.1 to avoid the runner's outbound-proxy on
+    # 127.0.0.2:443 (see provision_regular_cluster for the full explanation).
     k3d cluster create \
         --agents "${AGENTS}" \
         --servers "${SERVERS}" \
         --servers-memory "${SERVERS_MEMORY}g" \
         --port 80:80@loadbalancer \
-        --port 443:443@loadbalancer \
+        --port 127.0.0.1:443:443@loadbalancer \
         --k3s-arg "--flannel-backend=none@all" \
         --k3s-arg "--disable=traefik@server:*" \
         --k3s-arg '--tls-san=host.docker.internal@server:*' \
@@ -75,11 +77,15 @@ provision_calico_cluster() {
 provision_regular_cluster() {
     echo "Provisioning k3d cluster (regular, without traefik)..."
 
+    # Bind 443 to 127.0.0.1, not all interfaces: GitHub runners already have an
+    # outbound-proxy on 127.0.0.2:443, which a 0.0.0.0:443 bind overlaps,
+    # failing with "bind host port 0.0.0.0:443/tcp: address already in use".
+    # 127.0.0.1 is a distinct loopback address that does not overlap 127.0.0.2.
     k3d cluster create \
         --agents "${AGENTS}" \
         --servers-memory "${SERVERS_MEMORY}g" \
         --port 80:80@loadbalancer \
-        --port 443:443@loadbalancer \
+        --port 127.0.0.1:443:443@loadbalancer \
         --k3s-arg '--disable=traefik@server:*' \
         --image "${K3S_IMAGE}"
 }
