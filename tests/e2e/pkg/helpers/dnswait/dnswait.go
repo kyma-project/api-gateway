@@ -29,7 +29,7 @@ import (
 )
 
 // Timeout bounds how long WaitForHost waits for a single family's record
-// set to stabilise. Six minutes reflects the observed worst case on
+// set to stabilize. Six minutes reflects the observed worst case on
 // Gardener AWS when back-to-back test suites tear down and recreate the
 // APIGateway CR: each recreate cycles the NLB, forcing a fresh Route 53
 // publication and negative-cache invalidation upstream. Typical
@@ -44,11 +44,11 @@ const Timeout = 6 * time.Minute
 // Ready" and "public DNS has published records for both families",
 // and also protects against partial propagation: an AWS NLB in a
 // 3-AZ shoot registers up to 3 A records per family, and Route 53
-// can publish them staggered — dialling after the first record
+// can publish them staggered — dialing after the first record
 // appears may hit an ENI whose data-plane is not yet ready. Requiring
-// stability (matching consecutive results) avoids dialling into the
+// stability (matching consecutive results) avoids dialing into the
 // transient middle state. On timeout the error names the family that
-// never stabilised, so callers see e.g. `hostname X: no ip4 addresses`
+// never stabilized, so callers see e.g. `hostname X: no ip4 addresses`
 // instead of a generic per-request NXDOMAIN retry loop. Parent-context
 // cancellation is surfaced unwrapped so callers can errors.Is-check it.
 func WaitForHost(t *testing.T, ctx context.Context, host string, networks []string) error {
@@ -67,7 +67,9 @@ func WaitForHost(t *testing.T, ctx context.Context, host string, networks []stri
 		var previous []string
 		err := wait.PollUntilContextTimeout(ctx, 5*time.Second, Timeout, true, func(ctx context.Context) (bool, error) {
 			attempt++
-			addrs, err := net.DefaultResolver.LookupIP(ctx, ipNet, host)
+			lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			addrs, err := net.DefaultResolver.LookupIP(lookupCtx, ipNet, host)
 			if err != nil {
 				lastErr = err
 				t.Logf("dnswait: %s lookup for %q attempt %d failed: %v", ipNet, host, attempt, err)
@@ -142,7 +144,7 @@ func WaitForURL(t *testing.T, dialURL string) {
 	ctx, cancel := context.WithTimeout(context.Background(), urlWaitTimeout)
 	defer cancel()
 	if err := WaitForHost(t, ctx, host, ipfamily.From().DialNetworks()); err != nil {
-		t.Logf("DNS wait for %q did not stabilise: %v (proceeding to dial anyway)", host, err)
+		t.Fatalf("DNS wait for %q did not stabilise: %v", host, err)
 	}
 }
 
