@@ -11,6 +11,17 @@ SERVERS=1
 SERVERS_MEMORY=16
 USE_CALICO=false
 CALICO_VERSION=v3.31.3
+# SHA256 checksums of the Calico manifests for ${CALICO_VERSION}.
+# Computed from https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/<file>
+# Update these when upgrading CALICO_VERSION.
+CALICO_CHECKSUM_OPERATOR_CRDS=d6193da8ce442328c1a14d3a3bb7ad89fcaceceac5fb293254095fbf736c2499
+CALICO_CHECKSUM_TIGERA_OPERATOR=23d4b023fd862741b8c0fe068d27cecd18f27edda93ecc6b4433c7faeb2b940e
+CALICO_CHECKSUM_CUSTOM_RESOURCES=4fb598a7fce1ad1f8bbfb9004f5efcdb835082e92e06323cb7b8ce60260ed891
 USE_KWOK=false
 KWOK_VERSION=v0.7.0
+# SHA256 checksums of the KWOK manifests for ${KWOK_VERSION}.
+# Computed from https://github.com/kubernetes-sigs/kwok/releases/download/${KWOK_VERSION}/<file>
+# Update these when upgrading KWOK_VERSION.
+KWOK_CHECKSUM_KWOK=d656a6d748ba4ce2676209b52ad81af4924ff9c4566d7ccdc27923bc81499680
+KWOK_CHECKSUM_STAGE_FAST=64cfeb13a54813a68f4af0de7e09844d2e7ff8c867fe3053ccb41f664edfa52c
 KWOK_NODES=0

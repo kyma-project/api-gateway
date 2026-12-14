@@ -33,7 +33,6 @@ var _ = Describe("Resource", func() {
 			templateValues["Gateway"] = "test-gateway"
 
 			resources := []unstructuredManifest{
-				{schema.GroupVersionKind{Group: "", Version: "v1", Kind: "Secret"}, nonGardenerCertificateSecretManifest},
 				{schema.GroupVersionKind{Group: "cert.gardener.cloud", Version: "v1alpha1", Kind: "Certificate"}, certificateManifest},
 				{schema.GroupVersionKind{Group: "dns.gardener.cloud", Version: "v1alpha1", Kind: "DNSEntry"}, dnsEntryManifest},
 				{schema.GroupVersionKind{Group: "networking.istio.io", Version: "v1alpha3", Kind: "Gateway"}, kymaGatewayManifest},

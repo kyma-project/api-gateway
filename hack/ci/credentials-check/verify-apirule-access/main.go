@@ -11,9 +11,9 @@ import (
 )
 
 func main() {
-	encoded := os.Getenv("GARDENER_APIRULE_ACCESS")
+	encoded := os.Getenv("APIRULE_V1_TEST_SIGNATURE_BASE64")
 	if encoded == "" {
-		fmt.Fprintln(os.Stderr, "GARDENER_APIRULE_ACCESS is not set")
+		fmt.Fprintln(os.Stderr, "APIRULE_V1_TEST_SIGNATURE_BASE64 is not set")
 		os.Exit(1)
 	}
 
