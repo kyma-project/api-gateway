@@ -27,7 +27,7 @@ Anyone with permission to create or edit APIRules can attach routes to any Gatew
 
 ### How to Avoid Misuse
 
-- Restrict who can create APIRules that target shared or central Gateways. Use separate namespaces and RBAC for teams that must not share a Gateway.
+- Restrict who can create APIRules.
 - Review the set of APIRules bound to each shared Gateway periodically; a Gateway is only as trustworthy as every APIRule allowed to reference it.
 - Use distinct Gateways per trust boundary rather than one Gateway referenced across many namespaces.
 
