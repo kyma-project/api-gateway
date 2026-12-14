@@ -1,3 +1,4 @@
+<!-- loio: 44bb2d3596554bf4b94ea344e40937dd -->
 # Expose and Secure a Workload with a JWT Using SAP Cloud Identity Services
 
 This procedure explains how to expose a workload on a custom domain and secure it with JSON Web Tokens (JWTs) issued by SAP Cloud Identity Services using the Client Credentials grant.
@@ -140,8 +141,6 @@ To configure the flow in Kyma, you must first provide credentials for a supporte
     spec:
       secretName: custom-tls-secret
       commonName: "${GATEWAY_DOMAIN}"
-      issuerRef:
-        name: garden
     EOF
     ```
   
@@ -180,7 +179,7 @@ To configure the flow in Kyma, you must first provide credentials for a supporte
     To verify that the TLS Gateway is created, run:
    
     ```bash
-    kubectl get gateway -n test custom-tls-gateway
+    kubectl get gateways.networking.istio.io -n test custom-tls-gateway
     ```
 
 ### Create and Configure OpenID Connect Application

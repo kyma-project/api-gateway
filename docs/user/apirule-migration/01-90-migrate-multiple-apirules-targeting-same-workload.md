@@ -1,3 +1,4 @@
+<!-- loio: b897dd34bf4449d5a9fff6943191e1ab -->
 # Migrate Multiple APIRules Targeting the Same Workload from `v1beta1` to `v2`
 
 Learn how to migrate multiple APIRules `v1beta1` that expose the same workload using different host names. To keep all endpoints available during migration, you must create an additional, temporary AuthorizationPolicy. This ensures that service requests to APIRules `v1beta1` are handled as intended, while another APIRule targeting the same workload has already been migrated to `v2`.
@@ -91,14 +92,14 @@ To learn how to do this, follow the procedure.
     To obtain the FQDN format of the hosts, get the domain of the referenced Gateway. For this, you use the following command:
 
    ```bash
-   kubectl get gateway <GATEWAY_NAME> -n <GATEWAY_NAMESPACE> -o jsonpath='{.spec.servers[0].hosts}'
+   kubectl get gateways.networking.istio.io <GATEWAY_NAME> -n <GATEWAY_NAMESPACE> -o jsonpath='{.spec.servers[0].hosts}'
     ```
    
    In the example scenario, the APIRules reference the `kyma-gateway` Gateway in the namespace `kyma-system`, so the command looks like this:
 
     ```bash
-    kubectl get gateway -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'
-   ["*.local.kyma.dev"]%
+    kubectl get gateways.networking.istio.io -n kyma-system kyma-gateway -o jsonpath='{.spec.servers[0].hosts}'
+    ["*.local.kyma.dev"]%
     ```
     Assuming the default domain is `local.kyma.dev`, the FQDN format of the hosts is:
     - `example1.local.kyma.dev`

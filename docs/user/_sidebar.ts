@@ -25,7 +25,9 @@ export default [
     { text: 'Using a Wildcard Host', link: './expose-workloads/wildcard-host-name.md' },
     { text: 'Configuring IP-Based Access with XFF', link: './expose-workloads/ip-based-access-with-xff.md' },
   ]},
-  { text: 'Configuring Local Rate Limiting', link: './local-rate-limit.md' },
+  { text: 'Rate Limiting', link: './ratelimit/README.md', collapsed: true, items: [
+    { text: 'Configure Local Rate Limiting', link: './ratelimit/configure-local-rate-limit.md' }
+  ]},
   { text: 'Network Policies', link: './networkpolicies.md' },
   { text: 'Security Considerations', link: './security/security-considerations.md' },
   { text: 'Custom Resources', link: './custom-resources/README.md', collapsed: true, items: [
@@ -62,7 +64,7 @@ export default [
     { text: 'Connection Refused or Timeout', link: './troubleshooting-guides/03-10-dns-mgt-connection-refused.md' },
     { text: 'Could not Resolve Host', link: './troubleshooting-guides/03-11-dns-mgt-could-not-resolve-host.md' },
     { text: 'Issues with Gardener Certificates', link: './troubleshooting-guides/03-50-certificates-gardener.md' },
-    { text: 'Reverting API Gateway Module Deletion', link: './troubleshooting-guides/03-85-unintentional-api-gateway-removal.md' },
+    { text: 'API Gateway Module Deletion Blocked', link: './troubleshooting-guides/03-85-unintentional-api-gateway-removal.md' },
     { text: 'ExternalGateway Troubleshooting', link: './troubleshooting-guides/03-90-external-gateway-troubleshooting.md' },
   ]}
 ]
