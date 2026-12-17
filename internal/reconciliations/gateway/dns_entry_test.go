@@ -130,6 +130,29 @@ func TestReconcileDnsEntry_ReappliesAnnotations(t *testing.T) {
 	assert.Equal(t, "garden", dnsEntry.Annotations["dns.gardener.cloud/class"])
 }
 
+func TestVerifyKymaGatewayDnsEntryReady_TerminatingRace(t *testing.T) {
+	now := metav1.Now()
+	// A Terminating entry keeps its last Ready state until Gardener removes the finalizer.
+	terminatingEntry := &dnsv1alpha1.DNSEntry{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              kymaGatewayDnsEntryName,
+			Namespace:         kymaGatewayDnsEntryNamespace,
+			DeletionTimestamp: &now,
+			Finalizers:        []string{"some-finalizer"},
+		},
+		Status: dnsv1alpha1.DNSEntryStatus{State: dnsv1alpha1.StateReady},
+	}
+	k8sClient := createFakeClientForDnsTests(t, terminatingEntry)
+	err := verifyKymaGatewayDnsEntryReady(context.Background(), k8sClient)
+	require.ErrorIs(t, err, ErrDNSEntryPending)
+}
+
+func TestVerifyKymaGatewayDnsEntryReady_Absent(t *testing.T) {
+	k8sClient := createFakeClientForDnsTests(t)
+	err := verifyKymaGatewayDnsEntryReady(context.Background(), k8sClient)
+	require.ErrorIs(t, err, ErrDNSEntryPending)
+}
+
 func TestFetchIstioIngressGatewayIp(t *testing.T) {
 	tests := []struct {
 		name            string

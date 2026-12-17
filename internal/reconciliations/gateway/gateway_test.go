@@ -417,6 +417,35 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			Expect(certCond.Reason).To(Equal(v1alpha1.ReasonCertificateReconcilePending))
 		})
 
+		It("Should report DNSEntryPending when a recreated CR finds the previous DNSEntry still Terminating", func() {
+			// given: a fresh (not yet Ready) CR and the old DNSEntry still held by Gardener's finalizer,
+			// which keeps its last Ready state while Terminating
+			apiGateway := getApiGateway(true)
+			cm := getTestShootInfo()
+			igwService := getTestIstioIngressGatewayIpBasedService()
+			cert := getTestCertificate(certv1alpha1.StateReady)
+			dnsEntry := getTestDnsEntry(dnsv1alpha1.StateReady)
+			now := metav1.Now()
+			dnsEntry.DeletionTimestamp = &now
+			dnsEntry.Finalizers = []string{"garden.dns.gardener.cloud/compound"}
+
+			k8sClient := createFakeClient(&apiGateway, &cm, &igwService, &cert, &dnsEntry,
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "dnsentries.dns.gardener.cloud"}},
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "certificates.cert.gardener.cloud"}},
+			)
+
+			// when
+			result := ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
+
+			// then: the DNS condition is pending, so the controller reports Processing and requeues
+			// until the old entry is gone and a new one is created
+			Expect(result.State()).To(Equal(controller.Ready))
+			dnsCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDNSEntry)
+			Expect(dnsCond).ToNot(BeNil())
+			Expect(dnsCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(dnsCond.Reason).To(Equal(v1alpha1.ReasonDNSEntryReconcilePending))
+		})
+
 		It("Should report Error when the Certificate is in Error state", func() {
 			// given
 			apiGateway := getApiGateway(true)
