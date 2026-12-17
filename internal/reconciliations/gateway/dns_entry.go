@@ -142,7 +142,8 @@ func fetchIstioIngressGatewayIps(ctx context.Context, k8sClient client.Client) (
 }
 
 // verifyKymaGatewayDnsEntryReady returns nil when the Kyma gateway DNSEntry is ready,
-// ErrDNSEntryError when it failed, and ErrDNSEntryPending while it is absent or still being provisioned.
+// ErrDNSEntryError when it failed, and ErrDNSEntryPending while it is absent, Terminating, or still being provisioned.
+// A Terminating entry keeps its last Ready state, so it must be checked explicitly.
 func verifyKymaGatewayDnsEntryReady(ctx context.Context, k8sClient client.Client) error {
 	var dnsEntry dnsv1alpha1.DNSEntry
 	if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: kymaGatewayDnsEntryNamespace, Name: kymaGatewayDnsEntryName}, &dnsEntry); err != nil {
@@ -150,6 +151,9 @@ func verifyKymaGatewayDnsEntryReady(ctx context.Context, k8sClient client.Client
 			return ErrDNSEntryPending
 		}
 		return err
+	}
+	if !dnsEntry.DeletionTimestamp.IsZero() {
+		return ErrDNSEntryPending
 	}
 	switch dnsEntry.Status.State {
 	case dnsv1alpha1.StateReady:
