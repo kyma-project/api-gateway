@@ -3,7 +3,6 @@ package custom_domain
 import (
 	_ "embed"
 	"fmt"
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"net/http"
 	"os"
 	"testing"
@@ -134,7 +133,7 @@ func TestAPIRuleCustomDomain(t *testing.T) {
 	require.NoError(t, err, "Failed to read ingress load balancer")
 	require.NotEmpty(t, lb.Targets, "Ingress load balancer has no targets")
 
-	tlog.Logf(t, "Ingress load balancer targets: %v (ipFamilies=%v, dualStack=%t)", lb.Targets, lb.IPFamilies, lb.DualStack())
+	t.Logf("Ingress load balancer targets: %v (ipFamilies=%v, dualStack=%t)", lb.Targets, lb.IPFamilies, lb.DualStack())
 
 	suiteID := envconf.RandomName("cd", 8)
 	certName := "custom-domain-" + suiteID
@@ -171,7 +170,7 @@ func TestAPIRuleCustomDomain(t *testing.T) {
 		retry.DelayType(retry.FixedDelay),
 	)
 	require.NoError(t, err, "Failed waiting for wildcard DNS to resolve")
-	tlog.Logf(t, "DNS resolved successfully on attempt #%d", dnsAttempt)
+	t.Logf("DNS resolved successfully on attempt #%d", dnsAttempt)
 
 	t.Run("Calling an unsecured API endpoint with custom domain", func(t *testing.T) {
 

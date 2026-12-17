@@ -3,7 +3,6 @@ package ratelimit
 import (
 	"context"
 	_ "embed"
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -41,7 +40,7 @@ func WaitUntilReady(t *testing.T, name, namespace string) {
 		return cr.Status.State == ratelimitv1alpha1.StatusReady
 	}))
 	if err != nil {
-		tlog.Logf(t, "RateLimit %s/%s status: %+v", namespace, name, rl.Status)
+		t.Logf("RateLimit %s/%s status: %+v", namespace, name, rl.Status)
 	}
 	require.NoError(t, err)
 }
@@ -169,7 +168,7 @@ func AssertNSuccessfulResponsesWithRetries(t *testing.T, n, maxRetries int, meth
 			}
 		}
 
-		tlog.Logf(t, "total requests sent: %d, successful: %d", totalRequests, successful)
+		t.Logf("total requests sent: %d, successful: %d", totalRequests, successful)
 		assert.GreaterOrEqualf(t, successful, perFamily, "expected at least %d successful responses from %s", perFamily, url)
 	})
 }

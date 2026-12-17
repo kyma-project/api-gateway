@@ -1,7 +1,6 @@
 package apirule
 
 import (
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +78,7 @@ func WaitUntilReady(t *testing.T, name, namespace string) {
 	}))
 	assert.NoError(t, err)
 	if err != nil {
-		tlog.Logf(t, "APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
+		t.Logf("APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
 	}
 }
 
@@ -101,7 +100,7 @@ func WaitUntilError(t *testing.T, name, namespace string) {
 	}))
 	assert.NoError(t, err)
 	if err != nil {
-		tlog.Logf(t, "APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
+		t.Logf("APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
 	}
 }
 
@@ -131,6 +130,6 @@ func WaitForStatusDesc(t *testing.T, name, namespace, shouldContain string) {
 	}), wait.WithTimeout(time.Second*75))
 	assert.NoError(t, err)
 	if err != nil {
-		tlog.Logf(t, "APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
+		t.Logf("APIRule %s/%s status: %+v", namespace, name, apiRule.Status)
 	}
 }

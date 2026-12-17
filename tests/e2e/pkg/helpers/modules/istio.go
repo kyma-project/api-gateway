@@ -3,7 +3,6 @@ package modules
 import (
 	"bytes"
 	_ "embed"
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
@@ -20,11 +19,11 @@ var IstioExtAuthorizersTemplate string
 // and registers a cleanup that restores the original.
 func PatchIstioCR(t *testing.T, template string) error {
 	t.Helper()
-	tlog.Log(t, "Patching Istio custom resource")
+	t.Log("Patching Istio custom resource")
 
 	r, err := client.ResourcesClient(t)
 	if err != nil {
-		tlog.Logf(t, "Failed to get resources client: %v", err)
+		t.Logf("Failed to get resources client: %v", err)
 		return err
 	}
 
@@ -32,35 +31,35 @@ func PatchIstioCR(t *testing.T, template string) error {
 	originalCR := &unstructured.Unstructured{}
 	originalCR.SetGroupVersionKind(istioGVK())
 	if err := r.Get(t.Context(), "default", "kyma-system", originalCR); err != nil {
-		tlog.Logf(t, "Failed to read current Istio custom resource: %v", err)
+		t.Logf("Failed to read current Istio custom resource: %v", err)
 		return err
 	}
 
 	desired := &unstructured.Unstructured{}
 	if err := decoder.Decode(bytes.NewBufferString(template), desired); err != nil {
-		tlog.Logf(t, "Failed to decode Istio custom resource template: %v", err)
+		t.Logf("Failed to decode Istio custom resource template: %v", err)
 		return err
 	}
 	desired.SetResourceVersion(originalCR.GetResourceVersion())
 
 	if err := r.Update(t.Context(), desired); err != nil {
-		tlog.Logf(t, "Failed to patch Istio custom resource: %v", err)
+		t.Logf("Failed to patch Istio custom resource: %v", err)
 		return err
 	}
 
 	setup.DeclareCleanup(t, func() {
-		tlog.Log(t, "Restoring Istio custom resource to original state")
+		t.Log("Restoring Istio custom resource to original state")
 		current := &unstructured.Unstructured{}
 		current.SetGroupVersionKind(istioGVK())
 		if err := r.Get(setup.GetCleanupContext(), "default", "kyma-system", current); err != nil {
-			tlog.Logf(t, "Failed to read Istio custom resource for restore: %v", err)
+			t.Logf("Failed to read Istio custom resource for restore: %v", err)
 			return
 		}
 		originalCR.SetResourceVersion(current.GetResourceVersion())
 		if err := r.Update(setup.GetCleanupContext(), originalCR); err != nil {
-			tlog.Logf(t, "Failed to restore Istio custom resource: %v", err)
+			t.Logf("Failed to restore Istio custom resource: %v", err)
 		} else {
-			tlog.Log(t, "Istio custom resource restored successfully")
+			t.Log("Istio custom resource restored successfully")
 		}
 	})
 

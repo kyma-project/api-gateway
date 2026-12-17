@@ -1,7 +1,6 @@
 package testsetup
 
 import (
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/tlog"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -49,13 +48,13 @@ func CreateNamespaceWithRandomID(t *testing.T, options ...Option) (testId string
 	setup.DeclareCleanup(t,
 		func() {
 			if err := infrastructure.DeleteNamespace(t, ns); err != nil {
-				tlog.Logf(t, "Failed to delete namespace %s: %v", namespaceName, err)
+				t.Logf("Failed to delete namespace %s: %v", namespaceName, err)
 			} else {
-				tlog.Logf(t, "Namespace %s deleted successfully", namespaceName)
+				t.Logf("Namespace %s deleted successfully", namespaceName)
 			}
 		},
 	)
-	tlog.Logf(t, "Creating namespace %s", ns)
+	t.Logf("Creating namespace %s", ns)
 	return testId, ns, infrastructure.CreateNamespace(t, ns, opts.NamespaceCreationOptions...)
 }
 
