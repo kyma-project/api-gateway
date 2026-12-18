@@ -663,12 +663,18 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 
 			// then: deletion is not finished, so the CR is Deleting and keeps the finalizer
 			Expect(result.State()).To(Equal(controller.Deleting))
+			Expect(result.Description()).To(ContainSubstring("kyma-gateway DNSEntry"))
 			Expect(apiGateway.GetFinalizers()).To(ContainElement(KymaGatewayFinalizer))
+
+			readyCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(readyCond.Reason).To(Equal(v1alpha1.ReasonDeletionPending))
 
 			gatewayCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeKymaGateway)
 			Expect(gatewayCond).ToNot(BeNil())
 			Expect(gatewayCond.Status).To(Equal(metav1.ConditionFalse))
-			Expect(gatewayCond.Reason).To(Equal("KymaGatewayDeletionBlocked"))
+			Expect(gatewayCond.Reason).To(Equal(v1alpha1.ReasonKymaGatewayDeletionPending))
 
 			// A DNSEntry being deleted must not be reported as a DNS failure.
 			dnsCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDNSEntry)
