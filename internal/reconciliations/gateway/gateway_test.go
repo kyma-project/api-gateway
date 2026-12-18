@@ -417,9 +417,9 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			Expect(certCond.Reason).To(Equal(v1alpha1.ReasonCertificateReconcilePending))
 		})
 
-		It("Should report DNSEntryPending when a recreated CR finds the previous DNSEntry still Terminating", func() {
+		It("Should report DNSEntryPending when a recreated CR finds the previous DNSEntry still being deleted", func() {
 			// given: a fresh (not yet Ready) CR and the old DNSEntry still held by Gardener's finalizer,
-			// which keeps its last Ready state while Terminating
+			// which keeps its last Ready state while being deleted
 			apiGateway := getApiGateway(true)
 			cm := getTestShootInfo()
 			igwService := getTestIstioIngressGatewayIpBasedService()

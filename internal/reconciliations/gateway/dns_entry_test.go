@@ -130,10 +130,10 @@ func TestReconcileDnsEntry_ReappliesAnnotations(t *testing.T) {
 	assert.Equal(t, "garden", dnsEntry.Annotations["dns.gardener.cloud/class"])
 }
 
-func TestVerifyKymaGatewayDnsEntryReady_TerminatingRace(t *testing.T) {
+func TestVerifyKymaGatewayDnsEntryReady_BeingDeleted(t *testing.T) {
 	now := metav1.Now()
-	// A Terminating entry keeps its last Ready state until Gardener removes the finalizer.
-	terminatingEntry := &dnsv1alpha1.DNSEntry{
+	// An entry being deleted keeps its last Ready state until Gardener removes the finalizer.
+	entryBeingDeleted := &dnsv1alpha1.DNSEntry{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:              kymaGatewayDnsEntryName,
 			Namespace:         kymaGatewayDnsEntryNamespace,
@@ -142,7 +142,7 @@ func TestVerifyKymaGatewayDnsEntryReady_TerminatingRace(t *testing.T) {
 		},
 		Status: dnsv1alpha1.DNSEntryStatus{State: dnsv1alpha1.StateReady},
 	}
-	k8sClient := createFakeClientForDnsTests(t, terminatingEntry)
+	k8sClient := createFakeClientForDnsTests(t, entryBeingDeleted)
 	err := verifyKymaGatewayDnsEntryReady(context.Background(), k8sClient)
 	require.ErrorIs(t, err, ErrDNSEntryPending)
 }
