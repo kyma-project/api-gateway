@@ -32,6 +32,7 @@ type Status interface {
 	IsReady() bool
 	IsWarning() bool
 	IsError() bool
+	IsDeleting() bool
 	State() State
 	Description() string
 	Conditions() []metav1.Condition
@@ -193,6 +194,10 @@ func (s *status) IsError() bool {
 
 func (s *status) IsWarning() bool {
 	return s.state == Warning
+}
+
+func (s *status) IsDeleting() bool {
+	return s.state == Deleting
 }
 
 func (s *status) IsReady() bool {

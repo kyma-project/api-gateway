@@ -25,8 +25,9 @@ const (
 )
 
 var (
-	ErrDNSEntryError   = errors.New("kyma gateway DNS entry is in error state")
-	ErrDNSEntryPending = errors.New("kyma gateway DNS entry is in pending state")
+	ErrDNSEntryError    = errors.New("kyma gateway DNS entry is in error state")
+	ErrDNSEntryPending  = errors.New("kyma gateway DNS entry is in pending state")
+	ErrDNSEntryDeleting = errors.New("kyma gateway DNS entry is still being deleted")
 )
 
 //go:embed dns_entry.yaml
@@ -85,11 +86,22 @@ func deleteDnsEntry(ctx context.Context, k8sClient client.Client, name, namespac
 
 	if k8serrors.IsNotFound(err) {
 		ctrl.Log.Info("Skipped deletion of DNSEntry as it wasn't present", "name", name, "namespace", namespace)
-	} else {
-		ctrl.Log.Info("Successfully deleted DNSEntry", "name", name, "namespace", namespace)
+		return nil
 	}
 
-	return nil
+	// Delete only marks the Gardener-finalized DNSEntry for deletion; confirm it is actually gone.
+	var remaining dnsv1alpha1.DNSEntry
+	getErr := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, &remaining)
+	if getErr != nil {
+		if k8serrors.IsNotFound(getErr) {
+			ctrl.Log.Info("Successfully deleted DNSEntry", "name", name, "namespace", namespace)
+			return nil
+		}
+		return fmt.Errorf("failed to confirm DNSEntry %s/%s deletion: %v", namespace, name, getErr)
+	}
+
+	ctrl.Log.Info("DNSEntry is still being deleted, waiting for Gardener to remove it", "name", name, "namespace", namespace)
+	return ErrDNSEntryDeleting
 }
 
 const (
