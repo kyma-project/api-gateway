@@ -76,10 +76,11 @@ func ReadyStatus(conditions ...metav1.Condition) Status {
 }
 
 // DeletingStatus returns a Status representing an in-progress deletion with the given conditions.
-func DeletingStatus(conditions ...metav1.Condition) Status {
+func DeletingStatus(description string, conditions ...metav1.Condition) Status {
 	return &status{
-		state:      Deleting,
-		conditions: conditions,
+		description: description,
+		state:       Deleting,
+		conditions:  conditions,
 	}
 }
 
