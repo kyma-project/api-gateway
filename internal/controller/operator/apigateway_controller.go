@@ -188,6 +188,10 @@ func (r *APIGatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if !kymaGatewayStatus.IsReady() {
 		kymaGatewayStatus.SetConditions(accumulatedConditions...)
 		r.updateStatus(ctx, &apiGatewayCR, kymaGatewayStatus)
+		// Deleting is in-progress, not a failure: requeue on the short interval without an error.
+		if kymaGatewayStatus.IsDeleting() {
+			return ctrl.Result{RequeueAfter: certificateRequeueInterval}, nil
+		}
 		return r.requeueReconciliation(kymaGatewayStatus.NestedError())
 	}
 	accumulatedConditions = append(accumulatedConditions, kymaGatewayStatus.Conditions()...)
