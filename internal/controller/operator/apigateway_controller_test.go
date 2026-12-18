@@ -7,10 +7,13 @@ import (
 	"os"
 	"time"
 
+	dnsv1alpha1 "github.com/gardener/external-dns-management/pkg/apis/dns/v1alpha1"
 	"github.com/go-logr/logr"
 	gatewayv1beta1 "github.com/kyma-project/api-gateway/apis/gateway/v1beta1"
 	operatorv1alpha1 "github.com/kyma-project/api-gateway/apis/operator/v1alpha1"
+	"github.com/kyma-project/api-gateway/internal/reconciliations/gateway"
 	oryv1alpha1 "github.com/kyma-project/api-gateway/internal/types/ory/oathkeeper-maester/api/v1alpha1"
+	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -376,6 +379,62 @@ var _ = Describe("API-Gateway Controller", func() {
 			Expect(result).Should(Equal(reconcile.Result{}))
 
 			Expect(errors.IsNotFound(c.Get(context.Background(), client.ObjectKeyFromObject(apiGatewayCR), apiGatewayCR))).To(BeTrue())
+		})
+
+		It("Should keep the CR in Deleting and requeue while the kyma-gateway DNSEntry is still being deleted", func() {
+			// given: a Gardener cluster, a CR being deleted with the Kyma Gateway finalizer, and a DNSEntry
+			// that Gardener's finalizer keeps around after the delete request
+			now := metav1.NewTime(time.Now())
+			apiGatewayCR := &operatorv1alpha1.APIGateway{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:              apiGatewayCRName,
+					Namespace:         testNamespace,
+					DeletionTimestamp: &now,
+					Finalizers:        []string{ApiGatewayFinalizer, gateway.KymaGatewayFinalizer},
+				},
+				Spec: operatorv1alpha1.APIGatewaySpec{EnableKymaGateway: new(true)},
+			}
+			shootInfo := &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{Name: "shoot-info", Namespace: "kube-system"},
+				Data:       map[string]string{"domain": "some.gardener.domain"},
+			}
+			dnsEntry := &dnsv1alpha1.DNSEntry{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:       "kyma-gateway",
+					Namespace:  "kyma-system",
+					Finalizers: []string{"garden.dns.gardener.cloud/compound"},
+				},
+			}
+
+			c := createFakeClient(apiGatewayCR, shootInfo, dnsEntry)
+			agr := &APIGatewayReconciler{
+				Client:               c,
+				Scheme:               getTestScheme(),
+				log:                  logr.Discard(),
+				oathkeeperReconciler: oathkeeperReconcilerWithoutVerification{},
+			}
+
+			// when
+			result, err := agr.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Namespace: testNamespace, Name: apiGatewayCRName}})
+
+			// then: a plain requeue on the DNSEntry deletion interval, not an error-driven backoff
+			Expect(err).ShouldNot(HaveOccurred())
+			Expect(result).Should(Equal(reconcile.Result{RequeueAfter: dnsEntryDeletionRequeueInterval}))
+
+			stored := &operatorv1alpha1.APIGateway{}
+			Expect(c.Get(context.Background(), client.ObjectKeyFromObject(apiGatewayCR), stored)).To(Succeed())
+			Expect(stored.GetFinalizers()).To(ContainElement(gateway.KymaGatewayFinalizer))
+			Expect(stored.Status.State).To(Equal(operatorv1alpha1.Deleting))
+			Expect(stored.Status.Description).To(ContainSubstring("kyma-gateway DNSEntry"))
+
+			readyCond := apimeta.FindStatusCondition(stored.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionPending))
+
+			gatewayCond := apimeta.FindStatusCondition(stored.Status.Conditions, operatorv1alpha1.ConditionTypeKymaGateway)
+			Expect(gatewayCond).ToNot(BeNil())
+			Expect(gatewayCond.Reason).To(Equal(operatorv1alpha1.ReasonKymaGatewayDeletionPending))
 		})
 
 		It("Should not delete API-Gateway CR if there are any APIRules on cluster", func() {

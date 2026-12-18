@@ -26,6 +26,9 @@ import (
 	"github.com/kyma-project/api-gateway/internal/reconciliations/oathkeeper"
 	networkingv1 "k8s.io/api/networking/v1"
 
+	certv1alpha1 "github.com/gardener/cert-management/pkg/apis/cert/v1alpha1"
+	dnsv1alpha1 "github.com/gardener/external-dns-management/pkg/apis/dns/v1alpha1"
+
 	ratelimitv1alpha1 "github.com/kyma-project/api-gateway/apis/gateway/ratelimit/v1alpha1"
 	gatewayv1beta1 "github.com/kyma-project/api-gateway/apis/gateway/v1beta1"
 	operatorv1alpha1 "github.com/kyma-project/api-gateway/apis/operator/v1alpha1"
@@ -252,6 +255,8 @@ func getTestScheme() *runtime.Scheme {
 	utilruntime.Must(oryv1alpha1.AddToScheme(s))
 	utilruntime.Must(ratelimitv1alpha1.AddToScheme(s))
 	utilruntime.Must(networkingv1.AddToScheme(s))
+	utilruntime.Must(dnsv1alpha1.AddToScheme(s))
+	utilruntime.Must(certv1alpha1.AddToScheme(s))
 
 	return s
 }

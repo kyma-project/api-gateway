@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	stderrors "errors"
 	"testing"
 
 	certv1alpha1 "github.com/gardener/cert-management/pkg/apis/cert/v1alpha1"
@@ -18,6 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 func createFakeClientForDnsTests(t *testing.T, objects ...client.Object) client.Client {
@@ -169,6 +171,20 @@ func TestVerifyKymaGatewayDnsEntryRemoved_StillPresent(t *testing.T) {
 	}
 	k8sClient := createFakeClientForDnsTests(t, entry)
 	require.ErrorIs(t, verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient), ErrDNSEntryDeleting)
+}
+
+func TestVerifyKymaGatewayDnsEntryRemoved_GetError(t *testing.T) {
+	// Any error other than NotFound must be returned as is, not reported as "still being deleted".
+	createFakeClientForDnsTests(t) // registers the schemes
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return stderrors.New("api server unavailable")
+		},
+	}).Build()
+
+	err := verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient)
+	require.ErrorContains(t, err, "api server unavailable")
+	require.NotErrorIs(t, err, ErrDNSEntryDeleting)
 }
 
 func TestFetchIstioIngressGatewayIp(t *testing.T) {
