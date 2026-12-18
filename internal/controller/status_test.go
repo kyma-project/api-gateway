@@ -185,7 +185,7 @@ var _ = Describe("status", func() {
 
 			// when
 			err := UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
-				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionPendingCondition("waiting for DNSEntry")), false)
+				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionProgressingReadyCondition("waiting for DNSEntry"), operatorv1alpha1.DeletionProgressingCondition("waiting for DNSEntry")), false)
 
 			// then
 			Expect(err).ToNot(HaveOccurred())
@@ -195,8 +195,12 @@ var _ = Describe("status", func() {
 			readyCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
 			Expect(readyCond).ToNot(BeNil())
 			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
-			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionPending))
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionProgressing))
 			Expect(readyCond.ObservedGeneration).To(Equal(int64(4)))
+
+			progressingCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
 		})
 
 		It("Should replace an existing Ready condition instead of duplicating it", func() {
