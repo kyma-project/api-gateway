@@ -44,7 +44,7 @@ func reconcileKymaGatewayDnsEntry(ctx context.Context, k8sClient client.Client, 
 		if err := deleteDnsEntry(ctx, k8sClient, name, namespace); err != nil {
 			return err
 		}
-		// On CR deletion a recreate could CreateOrUpdate the still-deleting entry, so wait for it.
+		// On CR deletion, only finish once Gardener has actually removed the DNSEntry, not just accepted the delete.
 		if apiGatewayCR.IsInDeletion() {
 			return verifyKymaGatewayDnsEntryRemoved(ctx, k8sClient)
 		}
