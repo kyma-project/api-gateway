@@ -430,11 +430,12 @@ var _ = Describe("API-Gateway Controller", func() {
 			readyCond := apimeta.FindStatusCondition(stored.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
 			Expect(readyCond).ToNot(BeNil())
 			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
-			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionPending))
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionProgressing))
 
-			gatewayCond := apimeta.FindStatusCondition(stored.Status.Conditions, operatorv1alpha1.ConditionTypeKymaGateway)
-			Expect(gatewayCond).ToNot(BeNil())
-			Expect(gatewayCond.Reason).To(Equal(operatorv1alpha1.ReasonKymaGatewayDeletionPending))
+			progressingCond := apimeta.FindStatusCondition(stored.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+			Expect(progressingCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionProgressing))
 		})
 
 		It("Should not delete API-Gateway CR if there are any APIRules on cluster", func() {

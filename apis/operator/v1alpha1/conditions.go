@@ -4,12 +4,13 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 // Condition type constants.
 const (
-	ConditionTypeReady         = "Ready"
-	ConditionTypeKymaGateway   = "KymaGatewayReady"
-	ConditionTypeDNSEntry      = "DNSReady"
-	ConditionTypeCertificate   = "CertificateReady"
-	ConditionTypeNetworkPolicy = "NetworkPolicyReady"
-	ConditionTypeDependencies  = "DependenciesReady"
+	ConditionTypeReady               = "Ready"
+	ConditionTypeKymaGateway         = "KymaGatewayReady"
+	ConditionTypeDNSEntry            = "DNSReady"
+	ConditionTypeCertificate         = "CertificateReady"
+	ConditionTypeNetworkPolicy       = "NetworkPolicyReady"
+	ConditionTypeDependencies        = "DependenciesReady"
+	ConditionTypeDeletionProgressing = "DeletionProgressing"
 )
 
 // Reason constants for the Ready condition.
@@ -19,7 +20,7 @@ const (
 	ReasonReconcileFailed                  = "ReconcileFailed"
 	ReasonOlderCRExists                    = "OlderCRExists"
 	ReasonDeletionBlockedExistingResources = "DeletionBlockedExistingResources"
-	ReasonDeletionPending                  = "DeletionPending"
+	ReasonDeletionProgressing              = "DeletionProgressing"
 	ReasonOathkeeperReconcileSucceeded     = "OathkeeperReconcileSucceeded"
 	ReasonOathkeeperReconcileFailed        = "OathkeeperReconcileFailed"
 	ReasonOathkeeperReconcileDisabled      = "OathkeeperReconcileDisabled"
@@ -30,7 +31,6 @@ const (
 	ReasonKymaGatewayReconcileSucceeded = "KymaGatewayReconcileSucceeded"
 	ReasonKymaGatewayReconcileFailed    = "KymaGatewayReconcileFailed"
 	ReasonKymaGatewayDeletionBlocked    = "KymaGatewayDeletionBlocked"
-	ReasonKymaGatewayDeletionPending    = "KymaGatewayDeletionPending"
 )
 
 // Reason constants for DNSEntry and Certificate conditions.
@@ -89,9 +89,15 @@ func DeletionBlockedExistingResourcesCondition(message string) metav1.Condition 
 	return ErrorCondition(ReasonDeletionBlockedExistingResources, message)
 }
 
-// DeletionPendingCondition returns a Ready=False condition indicating deletion waits for owned resources to be removed.
-func DeletionPendingCondition(message string) metav1.Condition {
-	return newCondition(ConditionTypeReady, metav1.ConditionFalse, ReasonDeletionPending, message)
+// DeletionProgressingReadyCondition returns a Ready=False condition indicating the CR deletion is in progress.
+func DeletionProgressingReadyCondition(message string) metav1.Condition {
+	return newCondition(ConditionTypeReady, metav1.ConditionFalse, ReasonDeletionProgressing, message)
+}
+
+// DeletionProgressingCondition returns a DeletionProgressing=True condition set while the CR deletion waits for
+// owned resources to be removed. It exists only during deletion; it is never written as False.
+func DeletionProgressingCondition(message string) metav1.Condition {
+	return newCondition(ConditionTypeDeletionProgressing, metav1.ConditionTrue, ReasonDeletionProgressing, message)
 }
 
 // KymaGatewayReady condition constructors.
@@ -109,11 +115,6 @@ func KymaGatewayErrorCondition(message string) metav1.Condition {
 // KymaGatewayDeletionBlockedCondition returns a KymaGatewayReady=False condition indicating deletion is blocked by existing resources.
 func KymaGatewayDeletionBlockedCondition(message string) metav1.Condition {
 	return newCondition(ConditionTypeKymaGateway, metav1.ConditionFalse, ReasonKymaGatewayDeletionBlocked, message)
-}
-
-// KymaGatewayDeletionPendingCondition returns a KymaGatewayReady=False condition indicating the gateway teardown waits for the DNSEntry removal.
-func KymaGatewayDeletionPendingCondition(message string) metav1.Condition {
-	return newCondition(ConditionTypeKymaGateway, metav1.ConditionFalse, ReasonKymaGatewayDeletionPending, message)
 }
 
 // Oathkeeper condition constructors. These reuse ConditionTypeReady instead of a dedicated type,

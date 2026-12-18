@@ -669,12 +669,12 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			readyCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeReady)
 			Expect(readyCond).ToNot(BeNil())
 			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
-			Expect(readyCond.Reason).To(Equal(v1alpha1.ReasonDeletionPending))
+			Expect(readyCond.Reason).To(Equal(v1alpha1.ReasonDeletionProgressing))
 
-			gatewayCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeKymaGateway)
-			Expect(gatewayCond).ToNot(BeNil())
-			Expect(gatewayCond.Status).To(Equal(metav1.ConditionFalse))
-			Expect(gatewayCond.Reason).To(Equal(v1alpha1.ReasonKymaGatewayDeletionPending))
+			progressingCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+			Expect(progressingCond.Reason).To(Equal(v1alpha1.ReasonDeletionProgressing))
 
 			// No DNSReady condition is written while the entry is being deleted, in particular not a failure.
 			Expect(meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDNSEntry)).To(BeNil())

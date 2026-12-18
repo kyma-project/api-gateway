@@ -118,8 +118,8 @@ func ReconcileKymaGateway(ctx context.Context, k8sClient client.Client, apiGatew
 			msg := "Waiting for the kyma-gateway DNSEntry to be removed before completing the deletion"
 			return controller.DeletingStatus(msg,
 				append([]metav1.Condition{
-					v1alpha1.DeletionPendingCondition(msg),
-					v1alpha1.KymaGatewayDeletionPendingCondition(msg),
+					v1alpha1.DeletionProgressingReadyCondition(msg),
+					v1alpha1.DeletionProgressingCondition(msg),
 				}, conditions...)...)
 		}
 		msg := "Error during Kyma Gateway reconciliation: " + err.Error()
@@ -158,6 +158,7 @@ func reconcile(ctx context.Context, k8sClient client.Client, apiGatewayCR v1alph
 	if onGardener {
 		if err := reconcileKymaGatewayDnsEntry(ctx, k8sClient, apiGatewayCR, domain); err != nil {
 			// A DNSEntry still being deleted is handled as a Deleting status upstream, not a DNS failure.
+			// Returning early is deliberate: the rest of the gateway is only torn down once the DNSEntry is gone.
 			if errors.Is(err, ErrDNSEntryDeleting) {
 				return conditions, err
 			}
