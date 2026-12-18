@@ -25,8 +25,9 @@ const (
 )
 
 var (
-	ErrDNSEntryError   = errors.New("kyma gateway DNS entry is in error state")
-	ErrDNSEntryPending = errors.New("kyma gateway DNS entry is in pending state")
+	ErrDNSEntryError    = errors.New("kyma gateway DNS entry is in error state")
+	ErrDNSEntryPending  = errors.New("kyma gateway DNS entry is in pending state")
+	ErrDNSEntryDeleting = errors.New("kyma gateway DNS entry is still being deleted")
 )
 
 //go:embed dns_entry.yaml
@@ -40,7 +41,14 @@ func reconcileKymaGatewayDnsEntry(ctx context.Context, k8sClient client.Client, 
 	ctrl.Log.Info("Reconciling DNS entry", "KymaGatewayEnabled", isEnabled, "name", name, "namespace", namespace)
 
 	if !isEnabled || apiGatewayCR.IsInDeletion() {
-		return deleteDnsEntry(ctx, k8sClient, name, namespace)
+		if err := deleteDnsEntry(ctx, k8sClient, name, namespace); err != nil {
+			return err
+		}
+		// On CR deletion, only finish once Gardener has actually removed the DNSEntry, not just accepted the delete.
+		if apiGatewayCR.IsInDeletion() {
+			return verifyKymaGatewayDnsEntryRemoved(ctx, k8sClient)
+		}
+		return nil
 	}
 
 	istioIngressIps, serviceType, err := fetchIstioIngressGatewayIps(ctx, k8sClient)
@@ -142,8 +150,8 @@ func fetchIstioIngressGatewayIps(ctx context.Context, k8sClient client.Client) (
 }
 
 // verifyKymaGatewayDnsEntryReady returns nil when the Kyma gateway DNSEntry is ready,
-// ErrDNSEntryError when it failed, and ErrDNSEntryPending while it is absent, Terminating, or still being provisioned.
-// A Terminating entry keeps its last Ready state, so it must be checked explicitly.
+// ErrDNSEntryError when it failed, and ErrDNSEntryPending while it is absent, being deleted, or still being provisioned.
+// An entry being deleted keeps its last Ready state, so it must be checked explicitly.
 func verifyKymaGatewayDnsEntryReady(ctx context.Context, k8sClient client.Client) error {
 	var dnsEntry dnsv1alpha1.DNSEntry
 	if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: kymaGatewayDnsEntryNamespace, Name: kymaGatewayDnsEntryName}, &dnsEntry); err != nil {
@@ -163,4 +171,16 @@ func verifyKymaGatewayDnsEntryReady(ctx context.Context, k8sClient client.Client
 	default:
 		return ErrDNSEntryPending
 	}
+}
+
+// verifyKymaGatewayDnsEntryRemoved returns nil once the Kyma gateway DNSEntry is gone and
+// ErrDNSEntryDeleting while Gardener still holds it for deletion.
+func verifyKymaGatewayDnsEntryRemoved(ctx context.Context, k8sClient client.Client) error {
+	var dnsEntry dnsv1alpha1.DNSEntry
+	if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: kymaGatewayDnsEntryNamespace, Name: kymaGatewayDnsEntryName}, &dnsEntry); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	ctrl.Log.Info("DNSEntry is still being deleted, waiting for Gardener to remove it",
+		"name", kymaGatewayDnsEntryName, "namespace", kymaGatewayDnsEntryNamespace)
+	return ErrDNSEntryDeleting
 }

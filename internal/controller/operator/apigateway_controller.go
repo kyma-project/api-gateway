@@ -62,6 +62,7 @@ const (
 	// Temporarily reduced the interval to 1 hour to make sure that NLB migration does
 	defaultApiGatewayReconciliationInterval = time.Hour
 	certificateRequeueInterval              = time.Second * 15
+	dnsEntryDeletionRequeueInterval         = time.Second * 15
 )
 
 func NewAPIGatewayReconciler(mgr manager.Manager, oathkeeperReconciler ReadyVerifyingReconciler) *APIGatewayReconciler {
@@ -188,6 +189,10 @@ func (r *APIGatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if !kymaGatewayStatus.IsReady() {
 		kymaGatewayStatus.SetConditions(accumulatedConditions...)
 		r.updateStatus(ctx, &apiGatewayCR, kymaGatewayStatus)
+		// Deleting is in-progress, not a failure: requeue on the short interval without an error.
+		if kymaGatewayStatus.IsDeleting() {
+			return ctrl.Result{RequeueAfter: dnsEntryDeletionRequeueInterval}, nil
+		}
 		return r.requeueReconciliation(kymaGatewayStatus.NestedError())
 	}
 	accumulatedConditions = append(accumulatedConditions, kymaGatewayStatus.Conditions()...)

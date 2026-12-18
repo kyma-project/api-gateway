@@ -178,6 +178,31 @@ var _ = Describe("status", func() {
 			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonReconcileFailed))
 		})
 
+		It("Should set state, description and Ready condition for Deleting state", func() {
+			// given
+			cr := operatorv1alpha1.APIGateway{ObjectMeta: metav1.ObjectMeta{Name: "test", Generation: 4}}
+			k8sClient := createFakeClient(&cr)
+
+			// when
+			err := UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionProgressingReadyCondition("waiting for DNSEntry"), operatorv1alpha1.DeletionProgressingCondition("waiting for DNSEntry")), false)
+
+			// then
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Get(context.Background(), types.NamespacedName{Name: "test"}, &cr)).To(Succeed())
+			Expect(cr.Status.State).To(Equal(operatorv1alpha1.Deleting))
+			Expect(cr.Status.Description).To(Equal("waiting for DNSEntry"))
+			readyCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionProgressing))
+			Expect(readyCond.ObservedGeneration).To(Equal(int64(4)))
+
+			progressingCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+		})
+
 		It("Should replace an existing Ready condition instead of duplicating it", func() {
 			// given
 			cr := operatorv1alpha1.APIGateway{
@@ -367,6 +392,23 @@ var _ = Describe("status", func() {
 			Expect(err).ToNot(HaveOccurred())
 			Expect(apiGatewayStatus.State).To(Equal(operatorv1alpha1.Warning))
 			Expect(apiGatewayStatus.Description).To(Equal("test description"))
+		})
+
+		It("Should return Deleting with description set", func() {
+			// given
+			status := DeletingStatus("test description")
+
+			// when
+			apiGatewayStatus, err := status.ToAPIGatewayStatus()
+
+			// then
+			Expect(err).ToNot(HaveOccurred())
+			Expect(apiGatewayStatus.State).To(Equal(operatorv1alpha1.Deleting))
+			Expect(apiGatewayStatus.Description).To(Equal("test description"))
+			Expect(status.IsDeleting()).To(BeTrue())
+			Expect(status.IsReady()).To(BeFalse())
+			// Deleting carries no error: the controller requeues it explicitly instead of via the error.
+			Expect(status.NestedError()).ToNot(HaveOccurred())
 		})
 
 		It("Should return Ready with default description", func() {

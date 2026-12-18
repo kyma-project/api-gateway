@@ -417,9 +417,9 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			Expect(certCond.Reason).To(Equal(v1alpha1.ReasonCertificateReconcilePending))
 		})
 
-		It("Should report DNSEntryPending when a recreated CR finds the previous DNSEntry still Terminating", func() {
+		It("Should report DNSEntryPending when a recreated CR finds the previous DNSEntry still being deleted", func() {
 			// given: a fresh (not yet Ready) CR and the old DNSEntry still held by Gardener's finalizer,
-			// which keeps its last Ready state while Terminating
+			// which keeps its last Ready state while being deleted
 			apiGateway := getApiGateway(true)
 			cm := getTestShootInfo()
 			igwService := getTestIstioIngressGatewayIpBasedService()
@@ -640,6 +640,132 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			Expect(gatewayCond2.Status).To(Equal(metav1.ConditionFalse))
 			Expect(gatewayCond2.Reason).To(Equal("KymaGatewayDeletionBlocked"))
 			Expect(gatewayCond2.Message).To(Equal("Kyma Gateway deletion blocked because of the existing custom resources: virtual-service"))
+		})
+
+		It("Should keep the finalizer and report Deleting while the kyma-gateway DNSEntry is still being deleted on CR deletion", func() {
+			// given: CR being deleted, and the DNSEntry still held by Gardener's finalizer so it
+			// stays present (in deletion) after the delete request
+			apiGateway := getApiGateway(true, KymaGatewayFinalizer)
+			now := metav1.Now()
+			apiGateway.DeletionTimestamp = &now
+			cm := getTestShootInfo()
+			igwService := getTestIstioIngressGatewayIpBasedService()
+			dnsEntry := getTestDnsEntry(dnsv1alpha1.StateReady)
+			dnsEntry.Finalizers = []string{"garden.dns.gardener.cloud/compound"}
+
+			k8sClient := createFakeClient(&apiGateway, &cm, &igwService, &dnsEntry,
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "dnsentries.dns.gardener.cloud"}},
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "certificates.cert.gardener.cloud"}},
+			)
+
+			// when
+			result := ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
+
+			// then: deletion is not finished, so the CR is Deleting and keeps the finalizer
+			Expect(result.State()).To(Equal(controller.Deleting))
+			Expect(result.Description()).To(ContainSubstring("kyma-gateway DNSEntry"))
+			Expect(apiGateway.GetFinalizers()).To(ContainElement(KymaGatewayFinalizer))
+
+			readyCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(readyCond.Reason).To(Equal(v1alpha1.ReasonDeletionProgressing))
+
+			progressingCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+			Expect(progressingCond.Reason).To(Equal(v1alpha1.ReasonDeletionProgressing))
+
+			// No DNSReady condition is written while the entry is being deleted, in particular not a failure.
+			Expect(meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeDNSEntry)).To(BeNil())
+		})
+
+		It("Should finish the deletion once Gardener has removed the kyma-gateway DNSEntry", func() {
+			// given: a fully reconciled gateway whose DNSEntry carries Gardener's finalizer
+			apiGateway := getApiGateway(true, KymaGatewayFinalizer)
+			cm := getTestShootInfo()
+			igwService := getTestIstioIngressGatewayIpBasedService()
+			cert := getTestCertificate(certv1alpha1.StateReady)
+			dnsEntry := getTestDnsEntry(dnsv1alpha1.StateReady)
+			dnsEntry.Finalizers = []string{"garden.dns.gardener.cloud/compound"}
+
+			k8sClient := createFakeClient(&apiGateway, &cm, &igwService, &cert, &dnsEntry,
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "dnsentries.dns.gardener.cloud"}},
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "certificates.cert.gardener.cloud"}},
+			)
+			Expect(ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath).IsReady()).To(BeTrue())
+
+			gatewayKey := client.ObjectKey{Name: KymaGatewayName, Namespace: KymaGatewayNamespace}
+			certKey := client.ObjectKey{Name: kymaGatewayCertificateName, Namespace: certificateDefaultNamespace}
+			vsKey := client.ObjectKey{Name: kymaGatewayVirtualServiceName, Namespace: kymaGatewayVirtualServiceNamespace}
+			dnsKey := client.ObjectKey{Name: kymaGatewayDnsEntryName, Namespace: kymaGatewayDnsEntryNamespace}
+			crKey := client.ObjectKey{Name: apiGateway.Name}
+
+			Expect(k8sClient.Delete(context.Background(), &apiGateway)).To(Succeed())
+			Expect(k8sClient.Get(context.Background(), crKey, &apiGateway)).To(Succeed())
+
+			By("first pass: the DNSEntry is still being deleted")
+			result := ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
+			Expect(result.State()).To(Equal(controller.Deleting))
+
+			Expect(k8sClient.Get(context.Background(), crKey, &apiGateway)).To(Succeed())
+			Expect(apiGateway.GetFinalizers()).To(ContainElement(KymaGatewayFinalizer))
+
+			var entry dnsv1alpha1.DNSEntry
+			Expect(k8sClient.Get(context.Background(), dnsKey, &entry)).To(Succeed())
+			Expect(entry.DeletionTimestamp.IsZero()).To(BeFalse())
+
+			// The rest of the gateway is only torn down once the DNSEntry is gone.
+			Expect(k8sClient.Get(context.Background(), gatewayKey, &v1alpha3.Gateway{})).To(Succeed())
+			Expect(k8sClient.Get(context.Background(), certKey, &certv1alpha1.Certificate{})).To(Succeed())
+			Expect(k8sClient.Get(context.Background(), vsKey, &networkingv1beta1.VirtualService{})).To(Succeed())
+
+			By("Gardener removes its finalizer, which deletes the DNSEntry")
+			entry.Finalizers = nil
+			Expect(k8sClient.Update(context.Background(), &entry)).To(Succeed())
+			Expect(errors.IsNotFound(k8sClient.Get(context.Background(), dnsKey, &dnsv1alpha1.DNSEntry{}))).To(BeTrue())
+
+			By("second pass: the deletion completes")
+			result = ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
+			Expect(result.NestedError()).ToNot(HaveOccurred())
+			Expect(result.IsReady()).To(BeTrue())
+
+			// KymaGatewayFinalizer was the CR's last finalizer, so removing it lets the CR go.
+			Expect(errors.IsNotFound(k8sClient.Get(context.Background(), crKey, &v1alpha1.APIGateway{}))).To(BeTrue())
+			Expect(errors.IsNotFound(k8sClient.Get(context.Background(), gatewayKey, &v1alpha3.Gateway{}))).To(BeTrue())
+			Expect(errors.IsNotFound(k8sClient.Get(context.Background(), certKey, &certv1alpha1.Certificate{}))).To(BeTrue())
+			Expect(errors.IsNotFound(k8sClient.Get(context.Background(), vsKey, &networkingv1beta1.VirtualService{}))).To(BeTrue())
+		})
+
+		It("Should not wait on the kyma-gateway DNSEntry when the gateway is only disabled (CR stays)", func() {
+			// given: gateway disabled (CR not being deleted), DNSEntry still held by Gardener's finalizer.
+			// Disable must not park the CR in a non-Ready state waiting for the entry — only CR deletion does.
+			apiGateway := getApiGateway(false, KymaGatewayFinalizer)
+			cm := getTestShootInfo()
+			igwService := getTestIstioIngressGatewayIpBasedService()
+			dnsEntry := getTestDnsEntry(dnsv1alpha1.StateReady)
+			dnsEntry.Finalizers = []string{"garden.dns.gardener.cloud/compound"}
+
+			k8sClient := createFakeClient(&apiGateway, &cm, &igwService, &dnsEntry,
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "dnsentries.dns.gardener.cloud"}},
+				&v1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "certificates.cert.gardener.cloud"}},
+			)
+
+			// when
+			result := ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
+
+			// then: reconciliation completes as before and removes the gateway finalizer
+			Expect(result.NestedError()).ToNot(HaveOccurred())
+			Expect(result.IsReady()).To(BeTrue())
+
+			stored := v1alpha1.APIGateway{}
+			Expect(k8sClient.Get(context.Background(), client.ObjectKey{Name: apiGateway.Name}, &stored)).To(Succeed())
+			Expect(stored.GetFinalizers()).ToNot(ContainElement(KymaGatewayFinalizer))
+
+			// the DNSEntry deletion was requested, just not awaited
+			entry := dnsv1alpha1.DNSEntry{}
+			Expect(k8sClient.Get(context.Background(), client.ObjectKey{Name: kymaGatewayDnsEntryName, Namespace: kymaGatewayDnsEntryNamespace}, &entry)).To(Succeed())
+			Expect(entry.DeletionTimestamp.IsZero()).To(BeFalse())
 		})
 	})
 })

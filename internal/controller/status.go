@@ -32,6 +32,7 @@ type Status interface {
 	IsReady() bool
 	IsWarning() bool
 	IsError() bool
+	IsDeleting() bool
 	State() State
 	Description() string
 	Conditions() []metav1.Condition
@@ -75,10 +76,11 @@ func ReadyStatus(conditions ...metav1.Condition) Status {
 }
 
 // DeletingStatus returns a Status representing an in-progress deletion with the given conditions.
-func DeletingStatus(conditions ...metav1.Condition) Status {
+func DeletingStatus(description string, conditions ...metav1.Condition) Status {
 	return &status{
-		state:      Deleting,
-		conditions: conditions,
+		description: description,
+		state:       Deleting,
+		conditions:  conditions,
 	}
 }
 
@@ -193,6 +195,10 @@ func (s *status) IsError() bool {
 
 func (s *status) IsWarning() bool {
 	return s.state == Warning
+}
+
+func (s *status) IsDeleting() bool {
+	return s.state == Deleting
 }
 
 func (s *status) IsReady() bool {

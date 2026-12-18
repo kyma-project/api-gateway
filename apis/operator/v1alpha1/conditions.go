@@ -4,12 +4,13 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 // Condition type constants.
 const (
-	ConditionTypeReady         = "Ready"
-	ConditionTypeKymaGateway   = "KymaGatewayReady"
-	ConditionTypeDNSEntry      = "DNSReady"
-	ConditionTypeCertificate   = "CertificateReady"
-	ConditionTypeNetworkPolicy = "NetworkPolicyReady"
-	ConditionTypeDependencies  = "DependenciesReady"
+	ConditionTypeReady               = "Ready"
+	ConditionTypeKymaGateway         = "KymaGatewayReady"
+	ConditionTypeDNSEntry            = "DNSReady"
+	ConditionTypeCertificate         = "CertificateReady"
+	ConditionTypeNetworkPolicy       = "NetworkPolicyReady"
+	ConditionTypeDependencies        = "DependenciesReady"
+	ConditionTypeDeletionProgressing = "DeletionProgressing"
 )
 
 // Reason constants for the Ready condition.
@@ -19,6 +20,7 @@ const (
 	ReasonReconcileFailed                  = "ReconcileFailed"
 	ReasonOlderCRExists                    = "OlderCRExists"
 	ReasonDeletionBlockedExistingResources = "DeletionBlockedExistingResources"
+	ReasonDeletionProgressing              = "DeletionProgressing"
 	ReasonOathkeeperReconcileSucceeded     = "OathkeeperReconcileSucceeded"
 	ReasonOathkeeperReconcileFailed        = "OathkeeperReconcileFailed"
 	ReasonOathkeeperReconcileDisabled      = "OathkeeperReconcileDisabled"
@@ -85,6 +87,17 @@ func ErrorCondition(reason, message string) metav1.Condition {
 // DeletionBlockedExistingResourcesCondition returns a Ready=False condition indicating deletion is blocked by existing resources.
 func DeletionBlockedExistingResourcesCondition(message string) metav1.Condition {
 	return ErrorCondition(ReasonDeletionBlockedExistingResources, message)
+}
+
+// DeletionProgressingReadyCondition returns a Ready=False condition indicating the CR deletion is in progress.
+func DeletionProgressingReadyCondition(message string) metav1.Condition {
+	return newCondition(ConditionTypeReady, metav1.ConditionFalse, ReasonDeletionProgressing, message)
+}
+
+// DeletionProgressingCondition returns a DeletionProgressing=True condition set while the CR deletion waits for
+// owned resources to be removed. It exists only during deletion; it is never written as False.
+func DeletionProgressingCondition(message string) metav1.Condition {
+	return newCondition(ConditionTypeDeletionProgressing, metav1.ConditionTrue, ReasonDeletionProgressing, message)
 }
 
 // KymaGatewayReady condition constructors.
