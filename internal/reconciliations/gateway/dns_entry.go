@@ -41,7 +41,14 @@ func reconcileKymaGatewayDnsEntry(ctx context.Context, k8sClient client.Client, 
 	ctrl.Log.Info("Reconciling DNS entry", "KymaGatewayEnabled", isEnabled, "name", name, "namespace", namespace)
 
 	if !isEnabled || apiGatewayCR.IsInDeletion() {
-		return deleteDnsEntry(ctx, k8sClient, name, namespace)
+		if err := deleteDnsEntry(ctx, k8sClient, name, namespace); err != nil {
+			return err
+		}
+		// On CR deletion a recreate could CreateOrUpdate the still-deleting entry, so wait for it.
+		if apiGatewayCR.IsInDeletion() {
+			return verifyKymaGatewayDnsEntryRemoved(ctx, k8sClient)
+		}
+		return nil
 	}
 
 	istioIngressIps, serviceType, err := fetchIstioIngressGatewayIps(ctx, k8sClient)
@@ -86,22 +93,11 @@ func deleteDnsEntry(ctx context.Context, k8sClient client.Client, name, namespac
 
 	if k8serrors.IsNotFound(err) {
 		ctrl.Log.Info("Skipped deletion of DNSEntry as it wasn't present", "name", name, "namespace", namespace)
-		return nil
+	} else {
+		ctrl.Log.Info("Successfully deleted DNSEntry", "name", name, "namespace", namespace)
 	}
 
-	// Delete only marks the Gardener-finalized DNSEntry for deletion; confirm it is actually gone.
-	var remaining dnsv1alpha1.DNSEntry
-	getErr := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, &remaining)
-	if getErr != nil {
-		if k8serrors.IsNotFound(getErr) {
-			ctrl.Log.Info("Successfully deleted DNSEntry", "name", name, "namespace", namespace)
-			return nil
-		}
-		return fmt.Errorf("failed to confirm DNSEntry %s/%s deletion: %v", namespace, name, getErr)
-	}
-
-	ctrl.Log.Info("DNSEntry is still being deleted, waiting for Gardener to remove it", "name", name, "namespace", namespace)
-	return ErrDNSEntryDeleting
+	return nil
 }
 
 const (
@@ -175,4 +171,16 @@ func verifyKymaGatewayDnsEntryReady(ctx context.Context, k8sClient client.Client
 	default:
 		return ErrDNSEntryPending
 	}
+}
+
+// verifyKymaGatewayDnsEntryRemoved returns nil once the Kyma gateway DNSEntry is gone and
+// ErrDNSEntryDeleting while Gardener still holds it for deletion.
+func verifyKymaGatewayDnsEntryRemoved(ctx context.Context, k8sClient client.Client) error {
+	var dnsEntry dnsv1alpha1.DNSEntry
+	if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: kymaGatewayDnsEntryNamespace, Name: kymaGatewayDnsEntryName}, &dnsEntry); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	ctrl.Log.Info("DNSEntry is still being deleted, waiting for Gardener to remove it",
+		"name", kymaGatewayDnsEntryName, "namespace", kymaGatewayDnsEntryNamespace)
+	return ErrDNSEntryDeleting
 }

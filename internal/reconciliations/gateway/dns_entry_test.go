@@ -153,43 +153,22 @@ func TestVerifyKymaGatewayDnsEntryReady_Absent(t *testing.T) {
 	require.ErrorIs(t, err, ErrDNSEntryPending)
 }
 
-func TestDeleteDnsEntry_Absent(t *testing.T) {
-	// Nothing to delete: returns nil so the APIGateway finalizer can be removed.
+func TestVerifyKymaGatewayDnsEntryRemoved_Absent(t *testing.T) {
 	k8sClient := createFakeClientForDnsTests(t)
-	err := deleteDnsEntry(context.Background(), k8sClient, kymaGatewayDnsEntryName, kymaGatewayDnsEntryNamespace)
-	require.NoError(t, err)
+	require.NoError(t, verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient))
 }
 
-func TestDeleteDnsEntry_StillInDeletion(t *testing.T) {
-	// A DNSEntry with a Gardener finalizer stays present after Delete (in deletion). deleteDnsEntry
-	// must report it as still deleting so the caller requeues and keeps the APIGateway finalizer,
-	// rather than returning nil and letting a recreate CreateOrUpdate the dying object.
+func TestVerifyKymaGatewayDnsEntryRemoved_StillPresent(t *testing.T) {
+	// A DNSEntry held by Gardener's finalizer is still present after Delete.
 	entry := &dnsv1alpha1.DNSEntry{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       kymaGatewayDnsEntryName,
 			Namespace:  kymaGatewayDnsEntryNamespace,
 			Finalizers: []string{"garden.dns.gardener.cloud/compound"},
 		},
-		Status: dnsv1alpha1.DNSEntryStatus{State: dnsv1alpha1.StateReady},
 	}
 	k8sClient := createFakeClientForDnsTests(t, entry)
-	err := deleteDnsEntry(context.Background(), k8sClient, kymaGatewayDnsEntryName, kymaGatewayDnsEntryNamespace)
-	require.ErrorIs(t, err, ErrDNSEntryDeleting)
-}
-
-func TestDeleteDnsEntry_GoneAfterDelete(t *testing.T) {
-	// Without a finalizer the fake client removes the object on Delete, so deletion is complete
-	// and deleteDnsEntry returns nil.
-	entry := &dnsv1alpha1.DNSEntry{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      kymaGatewayDnsEntryName,
-			Namespace: kymaGatewayDnsEntryNamespace,
-		},
-		Status: dnsv1alpha1.DNSEntryStatus{State: dnsv1alpha1.StateReady},
-	}
-	k8sClient := createFakeClientForDnsTests(t, entry)
-	err := deleteDnsEntry(context.Background(), k8sClient, kymaGatewayDnsEntryName, kymaGatewayDnsEntryNamespace)
-	require.NoError(t, err)
+	require.ErrorIs(t, verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient), ErrDNSEntryDeleting)
 }
 
 func TestFetchIstioIngressGatewayIp(t *testing.T) {

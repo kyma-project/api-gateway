@@ -677,8 +677,9 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			}
 		})
 
-		It("Should keep the finalizer and report Warning while the kyma-gateway DNSEntry is still being deleted on disable", func() {
-			// given: gateway disabled (CR stays), and the DNSEntry still held by Gardener's finalizer
+		It("Should not wait on the kyma-gateway DNSEntry when the gateway is only disabled (CR stays)", func() {
+			// given: gateway disabled (CR not being deleted), DNSEntry still held by Gardener's finalizer.
+			// Disable must not park the CR in a non-Ready state waiting for the entry — only CR deletion does.
 			apiGateway := getApiGateway(false, KymaGatewayFinalizer)
 			cm := getTestShootInfo()
 			igwService := getTestIstioIngressGatewayIpBasedService()
@@ -693,14 +694,9 @@ var _ = Describe("Kyma Gateway reconciliation", func() {
 			// when
 			result := ReconcileKymaGateway(context.Background(), k8sClient, &apiGateway, resourceListPath)
 
-			// then: the CR is not being deleted, so report Warning (not Deleting) and keep the finalizer
-			Expect(result.State()).To(Equal(controller.Warning))
-			Expect(result.NestedError()).To(MatchError(ErrDNSEntryDeleting))
-			Expect(apiGateway.GetFinalizers()).To(ContainElement(KymaGatewayFinalizer))
-
-			gatewayCond := meta.FindStatusCondition(result.Conditions(), v1alpha1.ConditionTypeKymaGateway)
-			Expect(gatewayCond).ToNot(BeNil())
-			Expect(gatewayCond.Reason).To(Equal("KymaGatewayDeletionBlocked"))
+			// then: reconciliation completes normally, not Deleting and not an ErrDNSEntryDeleting failure
+			Expect(result.State()).ToNot(Equal(controller.Deleting))
+			Expect(result.NestedError()).ToNot(HaveOccurred())
 		})
 	})
 })
