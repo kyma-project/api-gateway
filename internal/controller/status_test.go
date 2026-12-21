@@ -203,6 +203,32 @@ var _ = Describe("status", func() {
 			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
 		})
 
+		It("Should keep DeletionProgressing when a Warning write follows the Deleting write", func() {
+			// given: the CR waits for the DNSEntry, then deletion becomes blocked (e.g. a new APIRule appears)
+			cr := operatorv1alpha1.APIGateway{ObjectMeta: metav1.ObjectMeta{Name: "test", Generation: 4}}
+			k8sClient := createFakeClient(&cr)
+			Expect(UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionProgressingReadyCondition("waiting for DNSEntry"), operatorv1alpha1.DeletionProgressingCondition("waiting for DNSEntry")), false)).To(Succeed())
+
+			// when
+			msg := "Kyma Gateway deletion blocked because of the existing custom resources: api-rule"
+			err := UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				WarningStatus(fmt.Errorf("blocked"), "blocked", operatorv1alpha1.DeletionBlockedExistingResourcesCondition(msg)), false)
+
+			// then: Ready and the state follow the latest write, one Ready condition remains
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Get(context.Background(), types.NamespacedName{Name: "test"}, &cr)).To(Succeed())
+			Expect(cr.Status.State).To(Equal(operatorv1alpha1.Warning))
+			readyCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionBlockedExistingResources))
+
+			// DeletionProgressing is not pruned by a non-terminal write; it goes away with the CR.
+			progressingCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+		})
+
 		It("Should replace an existing Ready condition instead of duplicating it", func() {
 			// given
 			cr := operatorv1alpha1.APIGateway{
