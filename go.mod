@@ -9,7 +9,7 @@ require (
 	github.com/ProtonMail/gopenpgp/v3 v3.5.2
 	github.com/avast/retry-go/v4 v4.7.0
 	github.com/cucumber/godog v0.16.0
-	github.com/gardener/cert-management/pkg/apis v0.30.0
+	github.com/gardener/cert-management/pkg/apis v0.31.0
 	github.com/gardener/external-dns-management v0.55.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-logr/logr v1.4.4
