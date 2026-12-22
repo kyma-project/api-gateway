@@ -21,6 +21,7 @@ func TestConditionConstructors(t *testing.T) {
 		{name: "ReadyCondition", got: ReadyCondition(), wantType: ConditionTypeReady, wantStatus: metav1.ConditionTrue, wantReason: ReasonReconcileSucceeded},
 		{name: "ErrorCondition", got: ErrorCondition(ReasonReconcileFailed, msg), wantType: ConditionTypeReady, wantStatus: metav1.ConditionFalse, wantReason: ReasonReconcileFailed},
 		{name: "DeletionBlockedExistingResourcesCondition", got: DeletionBlockedExistingResourcesCondition(msg), wantType: ConditionTypeReady, wantStatus: metav1.ConditionFalse, wantReason: ReasonDeletionBlockedExistingResources},
+		{name: "DeletionProgressingReadyCondition", got: DeletionProgressingReadyCondition(msg), wantType: ConditionTypeReady, wantStatus: metav1.ConditionFalse, wantReason: ReasonDeletionProgressing},
 		// Oathkeeper (reuses ConditionTypeReady)
 		{name: "OathkeeperReadyCondition", got: OathkeeperReadyCondition(), wantType: ConditionTypeReady, wantStatus: metav1.ConditionTrue, wantReason: ReasonOathkeeperReconcileSucceeded},
 		{name: "OathkeeperDisabledCondition", got: OathkeeperDisabledCondition(), wantType: ConditionTypeReady, wantStatus: metav1.ConditionTrue, wantReason: ReasonOathkeeperReconcileDisabled},
@@ -29,6 +30,7 @@ func TestConditionConstructors(t *testing.T) {
 		{name: "KymaGatewayReadyCondition", got: KymaGatewayReadyCondition(), wantType: ConditionTypeKymaGateway, wantStatus: metav1.ConditionTrue, wantReason: ReasonKymaGatewayReconcileSucceeded},
 		{name: "KymaGatewayErrorCondition", got: KymaGatewayErrorCondition(msg), wantType: ConditionTypeKymaGateway, wantStatus: metav1.ConditionFalse, wantReason: ReasonKymaGatewayReconcileFailed},
 		{name: "KymaGatewayDeletionBlockedCondition", got: KymaGatewayDeletionBlockedCondition(msg), wantType: ConditionTypeKymaGateway, wantStatus: metav1.ConditionFalse, wantReason: ReasonKymaGatewayDeletionBlocked},
+		{name: "DeletionProgressingCondition", got: DeletionProgressingCondition(msg), wantType: ConditionTypeDeletionProgressing, wantStatus: metav1.ConditionTrue, wantReason: ReasonDeletionProgressing},
 		// DNSEntry
 		{name: "DNSEntryReadyCondition", got: DNSEntryReadyCondition(), wantType: ConditionTypeDNSEntry, wantStatus: metav1.ConditionTrue, wantReason: ReasonDNSEntryReconcileSucceeded},
 		{name: "DNSLocalDomainCondition", got: DNSLocalDomainCondition(), wantType: ConditionTypeDNSEntry, wantStatus: metav1.ConditionTrue, wantReason: ReasonDNSLocalDomain},

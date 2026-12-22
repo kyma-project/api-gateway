@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	stderrors "errors"
 	"testing"
 
 	certv1alpha1 "github.com/gardener/cert-management/pkg/apis/cert/v1alpha1"
@@ -18,6 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 func createFakeClientForDnsTests(t *testing.T, objects ...client.Object) client.Client {
@@ -130,10 +132,10 @@ func TestReconcileDnsEntry_ReappliesAnnotations(t *testing.T) {
 	assert.Equal(t, "garden", dnsEntry.Annotations["dns.gardener.cloud/class"])
 }
 
-func TestVerifyKymaGatewayDnsEntryReady_TerminatingRace(t *testing.T) {
+func TestVerifyKymaGatewayDnsEntryReady_BeingDeleted(t *testing.T) {
 	now := metav1.Now()
-	// A Terminating entry keeps its last Ready state until Gardener removes the finalizer.
-	terminatingEntry := &dnsv1alpha1.DNSEntry{
+	// An entry being deleted keeps its last Ready state until Gardener removes the finalizer.
+	entryBeingDeleted := &dnsv1alpha1.DNSEntry{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:              kymaGatewayDnsEntryName,
 			Namespace:         kymaGatewayDnsEntryNamespace,
@@ -142,7 +144,7 @@ func TestVerifyKymaGatewayDnsEntryReady_TerminatingRace(t *testing.T) {
 		},
 		Status: dnsv1alpha1.DNSEntryStatus{State: dnsv1alpha1.StateReady},
 	}
-	k8sClient := createFakeClientForDnsTests(t, terminatingEntry)
+	k8sClient := createFakeClientForDnsTests(t, entryBeingDeleted)
 	err := verifyKymaGatewayDnsEntryReady(context.Background(), k8sClient)
 	require.ErrorIs(t, err, ErrDNSEntryPending)
 }
@@ -151,6 +153,38 @@ func TestVerifyKymaGatewayDnsEntryReady_Absent(t *testing.T) {
 	k8sClient := createFakeClientForDnsTests(t)
 	err := verifyKymaGatewayDnsEntryReady(context.Background(), k8sClient)
 	require.ErrorIs(t, err, ErrDNSEntryPending)
+}
+
+func TestVerifyKymaGatewayDnsEntryRemoved_Absent(t *testing.T) {
+	k8sClient := createFakeClientForDnsTests(t)
+	require.NoError(t, verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient))
+}
+
+func TestVerifyKymaGatewayDnsEntryRemoved_StillPresent(t *testing.T) {
+	// A DNSEntry held by Gardener's finalizer is still present after Delete.
+	entry := &dnsv1alpha1.DNSEntry{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       kymaGatewayDnsEntryName,
+			Namespace:  kymaGatewayDnsEntryNamespace,
+			Finalizers: []string{"garden.dns.gardener.cloud/compound"},
+		},
+	}
+	k8sClient := createFakeClientForDnsTests(t, entry)
+	require.ErrorIs(t, verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient), ErrDNSEntryDeleting)
+}
+
+func TestVerifyKymaGatewayDnsEntryRemoved_GetError(t *testing.T) {
+	// Any error other than NotFound must be returned as is, not reported as "still being deleted".
+	createFakeClientForDnsTests(t) // registers the schemes
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return stderrors.New("api server unavailable")
+		},
+	}).Build()
+
+	err := verifyKymaGatewayDnsEntryRemoved(context.Background(), k8sClient)
+	require.ErrorContains(t, err, "api server unavailable")
+	require.NotErrorIs(t, err, ErrDNSEntryDeleting)
 }
 
 func TestFetchIstioIngressGatewayIp(t *testing.T) {

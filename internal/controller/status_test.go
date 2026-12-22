@@ -178,6 +178,57 @@ var _ = Describe("status", func() {
 			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonReconcileFailed))
 		})
 
+		It("Should set state, description and Ready condition for Deleting state", func() {
+			// given
+			cr := operatorv1alpha1.APIGateway{ObjectMeta: metav1.ObjectMeta{Name: "test", Generation: 4}}
+			k8sClient := createFakeClient(&cr)
+
+			// when
+			err := UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionProgressingReadyCondition("waiting for DNSEntry"), operatorv1alpha1.DeletionProgressingCondition("waiting for DNSEntry")), false)
+
+			// then
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Get(context.Background(), types.NamespacedName{Name: "test"}, &cr)).To(Succeed())
+			Expect(cr.Status.State).To(Equal(operatorv1alpha1.Deleting))
+			Expect(cr.Status.Description).To(Equal("waiting for DNSEntry"))
+			readyCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionProgressing))
+			Expect(readyCond.ObservedGeneration).To(Equal(int64(4)))
+
+			progressingCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+		})
+
+		It("Should keep DeletionProgressing when a Warning write follows the Deleting write", func() {
+			// given: the CR waits for the DNSEntry, then deletion becomes blocked (e.g. a new APIRule appears)
+			cr := operatorv1alpha1.APIGateway{ObjectMeta: metav1.ObjectMeta{Name: "test", Generation: 4}}
+			k8sClient := createFakeClient(&cr)
+			Expect(UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				DeletingStatus("waiting for DNSEntry", operatorv1alpha1.DeletionProgressingReadyCondition("waiting for DNSEntry"), operatorv1alpha1.DeletionProgressingCondition("waiting for DNSEntry")), false)).To(Succeed())
+
+			// when
+			msg := "Kyma Gateway deletion blocked because of the existing custom resources: api-rule"
+			err := UpdateApiGatewayStatus(context.Background(), k8sClient, &cr,
+				WarningStatus(fmt.Errorf("blocked"), "blocked", operatorv1alpha1.DeletionBlockedExistingResourcesCondition(msg)), false)
+
+			// then: Ready and the state follow the latest write, one Ready condition remains
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Get(context.Background(), types.NamespacedName{Name: "test"}, &cr)).To(Succeed())
+			Expect(cr.Status.State).To(Equal(operatorv1alpha1.Warning))
+			readyCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeReady)
+			Expect(readyCond).ToNot(BeNil())
+			Expect(readyCond.Reason).To(Equal(operatorv1alpha1.ReasonDeletionBlockedExistingResources))
+
+			// DeletionProgressing is not pruned by a non-terminal write; it goes away with the CR.
+			progressingCond := meta.FindStatusCondition(cr.Status.Conditions, operatorv1alpha1.ConditionTypeDeletionProgressing)
+			Expect(progressingCond).ToNot(BeNil())
+			Expect(progressingCond.Status).To(Equal(metav1.ConditionTrue))
+		})
+
 		It("Should replace an existing Ready condition instead of duplicating it", func() {
 			// given
 			cr := operatorv1alpha1.APIGateway{
@@ -367,6 +418,23 @@ var _ = Describe("status", func() {
 			Expect(err).ToNot(HaveOccurred())
 			Expect(apiGatewayStatus.State).To(Equal(operatorv1alpha1.Warning))
 			Expect(apiGatewayStatus.Description).To(Equal("test description"))
+		})
+
+		It("Should return Deleting with description set", func() {
+			// given
+			status := DeletingStatus("test description")
+
+			// when
+			apiGatewayStatus, err := status.ToAPIGatewayStatus()
+
+			// then
+			Expect(err).ToNot(HaveOccurred())
+			Expect(apiGatewayStatus.State).To(Equal(operatorv1alpha1.Deleting))
+			Expect(apiGatewayStatus.Description).To(Equal("test description"))
+			Expect(status.IsDeleting()).To(BeTrue())
+			Expect(status.IsReady()).To(BeFalse())
+			// Deleting carries no error: the controller requeues it explicitly instead of via the error.
+			Expect(status.NestedError()).ToNot(HaveOccurred())
 		})
 
 		It("Should return Ready with default description", func() {
