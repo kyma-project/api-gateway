@@ -144,7 +144,7 @@ func WaitForURL(t *testing.T, dialURL string) {
 	ctx, cancel := context.WithTimeout(context.Background(), urlWaitTimeout)
 	defer cancel()
 	if err := WaitForHost(t, ctx, host, ipfamily.From().DialNetworks()); err != nil {
-		t.Fatalf("DNS wait for %q did not stabilise: %v", host, err)
+		t.Logf("DNS wait for %q did not stabilise: %v (proceeding to dial anyway)", host, err)
 	}
 }
 
