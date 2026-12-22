@@ -73,11 +73,11 @@ var _ = BeforeSuite(func() {
 		FailureMaxDelay:  10 * time.Second,
 	}
 	Expect(rec.SetupWithManager(mgr, rateLimiterCfg)).Should(Succeed())
+	By("Starting the manager in the background")
 	go func() {
 		defer GinkgoRecover()
 		Expect(mgr.Start(ctx)).Should(Succeed())
 	}()
-	GinkgoWriter.Printf("%s BeforeSuite finished (manager start is async)\n", time.Now().Format(time.RFC3339Nano))
 })
 var _ = AfterSuite(func() {
 	By("Tearing down the test environment")
@@ -93,7 +93,7 @@ var _ = Describe("Rate Limit Controller", func() {
 	nsGenerateName := "ratelimit-test-"
 
 	BeforeEach(func() {
-		GinkgoWriter.Printf("%s BeforeEach started\n", time.Now().Format(time.RFC3339Nano))
+		By("Creating the namespace and a ready APIGateway")
 		apigateway = &apigatewayv1alpha1.APIGateway{
 			ObjectMeta: metav1.ObjectMeta{
 				GenerateName: apigatewayGenerateName,
