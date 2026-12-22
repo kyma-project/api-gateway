@@ -34,8 +34,7 @@ var (
 )
 var _ = BeforeSuite(func() {
 	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
-	// mgr.Start runs asynchronously, so the controller may not be running yet when the first spec starts. The
-	// default 1s Eventually timeout is too short to absorb that startup delay.
+	// mgr.Start is async: the controller can start after the first spec, so the default 1s timeout is too short.
 	SetDefaultEventuallyTimeout(10 * time.Second)
 	By("Setting up the test environment")
 	ctx, cancel = context.WithCancel(context.Background())
@@ -73,11 +72,11 @@ var _ = BeforeSuite(func() {
 		FailureMaxDelay:  10 * time.Second,
 	}
 	Expect(rec.SetupWithManager(mgr, rateLimiterCfg)).Should(Succeed())
+	By("Starting the manager in the background")
 	go func() {
 		defer GinkgoRecover()
 		Expect(mgr.Start(ctx)).Should(Succeed())
 	}()
-	GinkgoWriter.Printf("%s BeforeSuite finished (manager start is async)\n", time.Now().Format(time.RFC3339Nano))
 })
 var _ = AfterSuite(func() {
 	By("Tearing down the test environment")
@@ -93,7 +92,7 @@ var _ = Describe("Rate Limit Controller", func() {
 	nsGenerateName := "ratelimit-test-"
 
 	BeforeEach(func() {
-		GinkgoWriter.Printf("%s BeforeEach started\n", time.Now().Format(time.RFC3339Nano))
+		By("Creating the namespace and a ready APIGateway")
 		apigateway = &apigatewayv1alpha1.APIGateway{
 			ObjectMeta: metav1.ObjectMeta{
 				GenerateName: apigatewayGenerateName,
