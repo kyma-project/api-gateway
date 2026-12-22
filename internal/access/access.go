@@ -2,12 +2,13 @@ package access
 
 import (
 	"context"
+	"regexp"
+	"strings"
+
 	"github.com/kyma-project/api-gateway/internal/signature"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
-	"regexp"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"strings"
 )
 
 func ShouldAllowAccessToV1Beta1(ctx context.Context, k8sClient client.Client) (bool, error) {
@@ -41,12 +42,13 @@ func ShouldAllowAccessToV1Beta1(ctx context.Context, k8sClient client.Client) (b
 	msg = strings.TrimSpace(msg)
 	clusterDomain = strings.TrimSpace(clusterDomain)
 
-	match, err := regexp.MatchString(`^\*\.[^*]*$`, msg)
+	match, err := regexp.MatchString(`^\*\.[^*]+$`, msg)
 	if err != nil {
 		return false, err
 	}
 	if match {
-		return strings.HasSuffix(clusterDomain, strings.TrimPrefix(msg, "*.")), nil
+		domain := strings.TrimPrefix(msg, "*.")
+		return clusterDomain == domain || strings.HasSuffix(clusterDomain, "."+domain), nil
 	}
 	return strings.TrimSpace(msg) == clusterDomain, nil
 }
