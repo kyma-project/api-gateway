@@ -8,6 +8,7 @@ import (
 	"github.com/kyma-project/api-gateway/internal/controller/gateway/ratelimit"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.uber.org/zap/zapcore"
 	networkingv1alpha3 "istio.io/client-go/pkg/apis/networking/v1alpha3"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -33,6 +34,9 @@ var (
 )
 var _ = BeforeSuite(func() {
 	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
+	// mgr.Start runs asynchronously and the controller can come up ~1s after BeforeSuite returns, so the
+	// default 1s would make the first spec race it.
+	SetDefaultEventuallyTimeout(10 * time.Second)
 	By("Setting up the test environment")
 	ctx, cancel = context.WithCancel(context.Background())
 	testEnv = &envtest.Environment{
@@ -49,7 +53,9 @@ var _ = BeforeSuite(func() {
 
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme: s,
-		Logger: zap.New(zap.UseDevMode(true), zap.WriteTo(GinkgoWriter)),
+		Logger: zap.New(zap.UseDevMode(true), zap.WriteTo(GinkgoWriter), func(o *zap.Options) {
+			o.TimeEncoder = zapcore.RFC3339NanoTimeEncoder
+		}),
 	})
 	Expect(err).ToNot(HaveOccurred())
 
@@ -71,6 +77,7 @@ var _ = BeforeSuite(func() {
 		defer GinkgoRecover()
 		Expect(mgr.Start(ctx)).Should(Succeed())
 	}()
+	GinkgoWriter.Printf("%s BeforeSuite finished (manager start is async)\n", time.Now().Format(time.RFC3339Nano))
 })
 var _ = AfterSuite(func() {
 	By("Tearing down the test environment")
@@ -86,6 +93,7 @@ var _ = Describe("Rate Limit Controller", func() {
 	nsGenerateName := "ratelimit-test-"
 
 	BeforeEach(func() {
+		GinkgoWriter.Printf("%s BeforeEach started\n", time.Now().Format(time.RFC3339Nano))
 		apigateway = &apigatewayv1alpha1.APIGateway{
 			ObjectMeta: metav1.ObjectMeta{
 				GenerateName: apigatewayGenerateName,
