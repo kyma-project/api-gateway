@@ -60,14 +60,6 @@ jobs:
           go-version-file: 'go.mod'
       - name: Run tests
         run: make test
-      # TEMPORARY: print ratelimit controller startup timing, which `go test` hides for passing packages. Remove before merging.
-      - name: Ratelimit startup timing (temporary)
-        continue-on-error: true
-        run: |
-          export KUBEBUILDER_CONTROLPLANE_START_TIMEOUT=2m KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT=2m
-          export KUBEBUILDER_ASSETS="$(./bin/setup-envtest use "$(go list -m -f '{{ .Version }}' k8s.io/api | awk -F'[v.]' '{printf "1.%d", $3}')" -p path)"
-          go test ./internal/controller/gateway/ratelimit -v -ginkgo.v -count=1 2>&1 \
-            | grep -E "BeforeSuite finished|BeforeEach started|Starting workers|Ran [0-9]+ of" | head -20
       - name: Convert coverage to Cobertura XML
         run: go tool gocover-cobertura < cover.out > coverage.xml
       - name: Upload coverage report

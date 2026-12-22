@@ -34,8 +34,8 @@ var (
 )
 var _ = BeforeSuite(func() {
 	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
-	// mgr.Start runs asynchronously and the controller can come up ~1s after BeforeSuite returns, so the
-	// default 1s would make the first spec race it.
+	// mgr.Start runs asynchronously, so the controller may not be running yet when the first spec starts. The
+	// default 1s Eventually timeout is too short to absorb that startup delay.
 	SetDefaultEventuallyTimeout(10 * time.Second)
 	By("Setting up the test environment")
 	ctx, cancel = context.WithCancel(context.Background())
