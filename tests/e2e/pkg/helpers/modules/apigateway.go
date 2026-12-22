@@ -2,19 +2,20 @@ package modules
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"testing"
 	"time"
 
+	v2 "github.com/kyma-project/api-gateway/apis/gateway/v2"
+	"github.com/kyma-project/api-gateway/apis/operator/v1alpha1"
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
+	"github.com/kyma-project/api-gateway/tests/e2e/pkg/setup"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
-
-	"github.com/kyma-project/api-gateway/apis/operator/v1alpha1"
-	"github.com/kyma-project/api-gateway/tests/e2e/pkg/setup"
 	"sigs.k8s.io/e2e-framework/klient/decoder"
 	"sigs.k8s.io/e2e-framework/klient/k8s"
+	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 	"sigs.k8s.io/e2e-framework/klient/wait"
 	"sigs.k8s.io/e2e-framework/klient/wait/conditions"
 )
@@ -64,6 +65,23 @@ func CreateApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 	if err != nil {
 		t.Logf("Failed to decode APIGateway custom resource template: %v", err)
 		return err
+	}
+
+	// Adopt an existing CR rather than recreating it to avoid churning the
+	// wildcard DNSEntry and poisoning the systemd-resolved negative cache.
+	existing := &v1alpha1.APIGateway{}
+	getErr := r.Get(t.Context(), icr.GetName(), icr.GetNamespace(), existing)
+	switch {
+	case getErr == nil:
+		t.Logf("APIGateway custom resource %s/%s already exists, adopting it", icr.GetNamespace(), icr.GetName())
+		if err := waitForAPIGatewayCRReadiness(t, r, existing); err != nil {
+			t.Logf("Failed to wait for existing APIGateway custom resource readiness: %v", err)
+			return err
+		}
+		return nil
+	case !k8serrors.IsNotFound(getErr):
+		t.Logf("Failed to check for existing APIGateway custom resource: %v", getErr)
+		return getErr
 	}
 
 	err = r.Create(t.Context(), icr)
@@ -154,6 +172,10 @@ func TeardownApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 		return err
 	}
 
+	if err := waitForAPIRulesGone(t, r); err != nil {
+		t.Logf("APIRules did not clear before APIGateway teardown: %v", err)
+	}
+
 	icr := &v1alpha1.APIGateway{}
 	t.Log("Deleting APIGateway custom resource")
 	err = decoder.Decode(
@@ -176,6 +198,29 @@ func TeardownApiGatewayCR(t *testing.T, options ...ApiGatewayCROption) error {
 	}
 
 	return waitForAPIGatewayCRDeletion(t, r, icr)
+}
+
+const apiRulesGoneTimeout = 20 * time.Minute
+
+// waitForAPIRulesGone polls every minute (up to 20 minutes) until no APIRules
+// exist cluster-wide. Test namespaces are terminating at this point, so this
+// just waits for Kubernetes GC to finish before the APIGateway CR is deleted.
+func waitForAPIRulesGone(t *testing.T, r *resources.Resources) error {
+	t.Helper()
+	if err := v2.AddToScheme(r.GetScheme()); err != nil {
+		return err
+	}
+	return wait.For(func(ctx context.Context) (bool, error) {
+		list := &v2.APIRuleList{}
+		if err := r.List(ctx, list); err != nil {
+			return false, err
+		}
+		if len(list.Items) > 0 {
+			t.Logf("Waiting for %d APIRule(s) to be deleted before tearing down APIGateway CR", len(list.Items))
+			return false, nil
+		}
+		return true, nil
+	}, wait.WithTimeout(apiRulesGoneTimeout), wait.WithInterval(time.Minute))
 }
 
 func DeleteAPIGateway(t *testing.T, r *resources.Resources, namespace, name string) error {
