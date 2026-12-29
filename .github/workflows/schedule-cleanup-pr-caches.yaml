@@ -1,0 +1,44 @@
+name: Schedule cleanup PR caches
+
+# Deletes the buildx layer caches of pull requests that are no longer open. They are scoped to
+# refs/pull/<number>/merge, so nothing else can restore them, but they count towards the repository cache limit.
+
+permissions:
+  actions: write # required to delete caches
+  pull-requests: read # required to list open pull requests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *' # Run every day
+
+jobs:
+  cleanup-pr-caches:
+    name: Cleanup PR caches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete caches of pull requests that are not open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          usage() { gh api "repos/${GH_REPO}/actions/cache/usage" --jq '"\(.active_caches_count) entries, \(.active_caches_size_in_bytes) bytes"'; }
+          echo "Cache usage before cleanup: $(usage)"
+
+          # Read the caches before the open pull requests, so that a pull request opened in between is not mistaken for a closed one.
+          # grep exits with 1 when there are no pull request caches, which must not fail the job.
+          pr_refs="$(gh cache list --limit 5000 --json ref --jq '.[].ref' | sort -u | grep -E '^refs/pull/[0-9]+/merge$' || true)"
+          open_prs="$(gh pr list --state open --limit 1000 --json number --jq '.[].number')"
+
+          for ref in ${pr_refs}; do
+            number="${ref#refs/pull/}"
+            number="${number%/merge}"
+            if grep -qx "${number}" <<< "${open_prs}"; then
+              echo "Keeping caches of open pull request #${number}"
+              continue
+            fi
+            echo "Deleting caches of pull request #${number}"
+            gh cache delete --all --ref "${ref}" --succeed-on-no-caches
+          done
+
+          echo "Cache usage after cleanup: $(usage)"
