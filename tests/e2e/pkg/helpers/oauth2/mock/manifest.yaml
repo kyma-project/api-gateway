@@ -16,7 +16,7 @@ spec:
       containers:
         - name: mock-oauth2-server
           image: ghcr.io/kyma-project/networking-dev-tools/oauth2-mock:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           env:
             - name: iss
               value: "{{ .IssuerURL }}"
@@ -26,6 +26,12 @@ spec:
             - containerPort: 8000
               name: http
               protocol: TCP
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
           readinessProbe:
             httpGet:
               path: /.well-known/openid-configuration
