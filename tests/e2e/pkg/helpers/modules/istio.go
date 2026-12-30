@@ -4,12 +4,17 @@ import (
 	"bytes"
 	_ "embed"
 	"testing"
+	"time"
 
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/helpers/client"
 	"github.com/kyma-project/api-gateway/tests/e2e/pkg/setup"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/e2e-framework/klient/decoder"
+	"sigs.k8s.io/e2e-framework/klient/k8s"
+	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
+	"sigs.k8s.io/e2e-framework/klient/wait"
+	"sigs.k8s.io/e2e-framework/klient/wait/conditions"
 )
 
 //go:embed operator_v1alpha2_istio_ext_authorizers.yaml
@@ -58,12 +63,49 @@ func PatchIstioCR(t *testing.T, template string) error {
 		originalCR.SetResourceVersion(current.GetResourceVersion())
 		if err := r.Update(setup.GetCleanupContext(), originalCR); err != nil {
 			t.Logf("Failed to restore Istio custom resource: %v", err)
-		} else {
-			t.Log("Istio custom resource restored successfully")
+			return
+		}
+		t.Log("Istio custom resource restored successfully")
+
+		// Wait for istiod to finish rolling after the restore — otherwise the
+		// next package races the rollout and hits `validation.istio.io: no route to host`.
+		// Best-effort: log and continue on timeout rather than failing a finished test.
+		if err := waitForIstioReady(t, r); err != nil {
+			t.Logf("Istio custom resource did not settle to Ready after restore: %v", err)
 		}
 	})
 
 	return nil
+}
+
+const istioReadyTimeout = 5 * time.Minute
+
+// waitForIstioReady waits for the Istio CR to reach Ready and istiod to be
+// Available. The CR transitions through Processing during the rollout, so
+// the Ready check naturally covers the entire roll.
+func waitForIstioReady(t *testing.T, r *resources.Resources) error {
+	t.Helper()
+	istio := &unstructured.Unstructured{}
+	istio.SetGroupVersionKind(istioGVK())
+	istio.SetName("default")
+	istio.SetNamespace("kyma-system")
+
+	if err := wait.For(conditions.New(r).ResourceMatch(istio, func(obj k8s.Object) bool {
+		u, ok := obj.(*unstructured.Unstructured)
+		if !ok {
+			return false
+		}
+		state, found, err := unstructured.NestedString(u.Object, "status", "state")
+		if err != nil || !found {
+			return false
+		}
+		return state == "Ready"
+	}), wait.WithTimeout(istioReadyTimeout)); err != nil {
+		return err
+	}
+
+	return wait.For(conditions.New(r).DeploymentAvailable("istiod", "istio-system"),
+		wait.WithTimeout(istioReadyTimeout))
 }
 
 func istioGVK() schema.GroupVersionKind {
